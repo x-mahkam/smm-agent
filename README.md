@@ -72,7 +72,46 @@ Boshqa kodga tegmasdan brendni butunlay o'zgartira olasiz.
 `FEATURES` ro'yxatiga faqat **haqiqatan mavjud** funksiyalarni yozing — AI o'zidan
 imkoniyat "o'ylab topmasligi" uchun.
 
-## 4. Ishga tushirish
+## 4. Boshqaruv paneli
+
+```bash
+python main.py run
+```
+
+Brauzerda **http://127.0.0.1:8000** ni oching. Panel faqat sizning kompyuteringizda
+ishlaydi, tashqaridan kirib bo'lmaydi.
+
+Panelda nima bor:
+
+- **Yuqorida statistika** — tasdiq kutayotgan postlar, rejadagi postlar soni,
+  oxirgi 30 kunda joylanganlar, Telegram obunachilar soni
+- **Kalendar** — keyingi 7 kunda qaysi kunga nechta post rejalashtirilgani
+- **Chapda navbat** — uchta bo'lim: tasdiq kutyapti, navbatda, tarix
+- **O'ngda tafsilot** — post matnini to'g'ridan-to'g'ri tahrirlaysiz, rasmni ko'rasiz,
+  chop etish vaqtini o'zgartirasiz
+
+Har bir post ustida qiladigan amallar:
+
+| Tugma | Nima qiladi |
+|---|---|
+| Saqlash va tasdiqlash | Tahrirni saqlaydi va navbatga qo'yadi |
+| Faqat saqlash | Tahrirni saqlaydi, tasdiqlamaydi |
+| Hozir joylash | Vaqtini kutmasdan darrov joylaydi |
+| Rad etish | Postni o'chiradi |
+| Qayta yozdirish | AI ga izoh berasiz, u matnni va rasmni qayta yaratadi |
+
+`Yangi reja tuzish` tugmasi AI ga haftalik reja tuzdiradi — 30-60 soniya oladi.
+
+Telegram boti ham parallel ishlaydi: uydan uzoqda bo'lganingizda telefondan
+tasdiqlashingiz mumkin. Ikkalasi bitta bazaga yozadi.
+
+Faqat panelni ochish (rejalashtiruvchisiz, hech narsa joylanmaydi):
+
+```bash
+python main.py web
+```
+
+## 5. Ishga tushirish
 
 Avval sinov rejimida (`.env` da `DRY_RUN=true`):
 
@@ -112,7 +151,7 @@ sudo systemctl enable --now smm-agent
 journalctl -u smm-agent -f
 ```
 
-## 5. Kundalik ishlatish
+## 6. Kundalik ishlatish
 
 Post vaqtidan 3 soat oldin bot sizga Telegramda draft yuboradi:
 
@@ -124,7 +163,7 @@ Botga yozadigan buyruqlar:
 - `/navbat` — kutayotgan postlar
 - `/reja` — yangi haftalik reja tuzish
 
-## 6. Video qismi
+## 7. Video qismi
 
 Video eng ko'p qo'l mehnati talab qiladigan joy. Amaliy usul:
 
@@ -140,7 +179,7 @@ python main.py attach 12 media/reel_12.mp4
 Bitta 20-30 soniyalik vertikal video (1080×1920) uchalasiga ham ketadi:
 Instagram Reels, YouTube Shorts, Telegram.
 
-## 7. Fayllar
+## 8. Fayllar
 
 | Fayl | Vazifasi |
 |---|---|
@@ -152,9 +191,11 @@ Instagram Reels, YouTube Shorts, Telegram.
 | `approval_bot.py` | Telegram tasdiqlash boti va guruh FAQ javoblari |
 | `publisher.py` | Vaqti kelgan postlarni joylash |
 | `platforms/` | Har bir tarmoq uchun alohida adapter |
+| `webapp.py` | Boshqaruv paneli backendi (FastAPI) |
+| `static/index.html` | Panel interfeysi |
 | `db.py` | SQLite post navbati |
 
-## 8. Cheklovlar
+## 9. Cheklovlar
 
 - **Facebook guruhlari** — Meta 2024-yil aprelida Groups API'ni butunlay o'chirgan.
   Guruhga avtomatik post joylash **texnik jihatdan imkonsiz**, faqat qo'lda.
@@ -162,7 +203,7 @@ Instagram Reels, YouTube Shorts, Telegram.
 - **YouTube** — kuniga ~6 ta yuklash.
 - **Telegram** — amalda cheklov yo'q, lekin kuniga 3 tadan ko'p post obunachini charchatadi.
 
-## 9. Xavfsizlik
+## 10. Xavfsizlik
 
 - `.env` va `client_secret.json` hech qachon git'ga tushmasin (`.gitignore` da bor)
 - Instagram tokeni 60 kunda tugaydi — yangilashni eslatib qo'ying

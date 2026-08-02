@@ -3,7 +3,8 @@
 
 Buyruqlar:
     python main.py init            bazani yaratish
-    python main.py run             doimiy ishlash rejimi (asosiy)
+    python main.py run             hammasi birga: panel + bot + rejalashtiruvchi
+    python main.py web             faqat boshqaruv paneli
     python main.py plan            hozir haftalik reja tuzish
     python main.py queue           navbatni ko'rish
     python main.py attach <id> <fayl>   postga video/rasm biriktirish
@@ -22,8 +23,9 @@ logging.basicConfig(
 log = logging.getLogger("smm")
 
 
-def cmd_run() -> None:
-    from apscheduler.schedulers.blocking import BlockingScheduler
+def cmd_run(*args) -> None:
+    """Hammasi birga: rejalashtiruvchi, Telegram bot va boshqaruv paneli."""
+    from apscheduler.schedulers.background import BackgroundScheduler
     from apscheduler.triggers.cron import CronTrigger
 
     import approval_bot
@@ -31,11 +33,12 @@ def cmd_run() -> None:
     import db
     import planner
     import publisher
+    import webapp
 
     db.init()
     approval_bot.start_in_background()
 
-    sched = BlockingScheduler(timezone=config.TIMEZONE)
+    sched = BackgroundScheduler(timezone=config.TIMEZONE)
 
     # Har dushanba 07:00 da yangi haftalik reja
     sched.add_job(
@@ -48,13 +51,29 @@ def cmd_run() -> None:
     # Har daqiqada: vaqti kelgan tasdiqlangan postlarni joylash
     sched.add_job(publisher.publish_due, "interval", minutes=1, id="publish")
 
+    sched.start()
+
+    port = int(args[0]) if args else 8000
     log.info("Agent ishga tushdi. DRY_RUN=%s", config.DRY_RUN)
+    log.info("Boshqaruv paneli: http://127.0.0.1:%d", port)
     approval_bot._notify_admin("🤖 SMM agent ishga tushdi")
 
     try:
-        sched.start()
+        webapp.serve(port=port)
     except (KeyboardInterrupt, SystemExit):
+        pass
+    finally:
+        sched.shutdown(wait=False)
         log.info("To'xtatildi")
+
+
+def cmd_web(*args) -> None:
+    """Faqat panel — rejalashtiruvchisiz. Kontentni ko'rib chiqish uchun."""
+    import webapp
+
+    port = int(args[0]) if args else 8000
+    log.info("Panel: http://127.0.0.1:%d", port)
+    webapp.serve(port=port)
 
 
 def cmd_init() -> None:
@@ -114,6 +133,7 @@ def cmd_youtube_auth() -> None:
 
 COMMANDS = {
     "run": cmd_run,
+    "web": cmd_web,
     "init": cmd_init,
     "plan": cmd_plan,
     "queue": cmd_queue,
