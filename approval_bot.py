@@ -105,6 +105,10 @@ def poll_forever() -> None:
     global _offset
     log.info("Tasdiqlash boti ishga tushdi")
     while True:
+        if not config.TELEGRAM_BOT_TOKEN:
+            # Token hali kiritilmagan — panelda saqlangach o'zi ishlay boshlaydi
+            time.sleep(10)
+            continue
         try:
             updates = tg.call("getUpdates", offset=_offset, timeout=30)
             for update in updates:

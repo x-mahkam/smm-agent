@@ -28,7 +28,7 @@ def _base() -> str:
 
 def _post(path: str, **params) -> dict:
     if not config.IG_ACCESS_TOKEN:
-        raise RuntimeError(".env faylida IG_ACCESS_TOKEN yo'q")
+        raise RuntimeError("IG_ACCESS_TOKEN sozlanmagan. Panel -> Sozlamalar -> Instagram bo'limida kiriting")
     params["access_token"] = config.IG_ACCESS_TOKEN
     resp = requests.post(f"{_base()}/{path}", params=params, timeout=120)
     data = resp.json()
@@ -65,7 +65,7 @@ def _publish_container(container_id: str) -> str:
 
 def publish(post: dict) -> str:
     if not config.IG_USER_ID:
-        raise RuntimeError(".env faylida IG_USER_ID yo'q")
+        raise RuntimeError("IG_USER_ID sozlanmagan. Panel -> Sozlamalar -> Instagram bo'limida kiriting")
 
     caption = post["caption"]
     if post.get("hashtags"):

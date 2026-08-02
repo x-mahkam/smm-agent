@@ -23,6 +23,23 @@ logging.basicConfig(
 log = logging.getLogger("smm")
 
 
+def _open_browser_later(port: int) -> None:
+    """Panelni brauzerda o'zi ochadi. Serverda (NO_BROWSER=1) o'chirib qo'yiladi."""
+    import contextlib
+    import os
+    import threading
+    import webbrowser
+
+    if os.environ.get("NO_BROWSER"):
+        return
+
+    def _open() -> None:
+        with contextlib.suppress(Exception):
+            webbrowser.open(f"http://127.0.0.1:{port}")
+
+    threading.Timer(2.0, _open).start()
+
+
 def cmd_run(*args) -> None:
     """Hammasi birga: rejalashtiruvchi, Telegram bot va boshqaruv paneli."""
     from apscheduler.schedulers.background import BackgroundScheduler
@@ -57,6 +74,7 @@ def cmd_run(*args) -> None:
     log.info("Agent ishga tushdi. DRY_RUN=%s", config.DRY_RUN)
     log.info("Boshqaruv paneli: http://127.0.0.1:%d", port)
     approval_bot._notify_admin("🤖 SMM agent ishga tushdi")
+    _open_browser_later(port)
 
     try:
         webapp.serve(port=port)
@@ -73,6 +91,7 @@ def cmd_web(*args) -> None:
 
     port = int(args[0]) if args else 8000
     log.info("Panel: http://127.0.0.1:%d", port)
+    _open_browser_later(port)
     webapp.serve(port=port)
 
 

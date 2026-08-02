@@ -13,7 +13,7 @@ API = "https://api.telegram.org/bot{token}/{method}"
 
 def call(method: str, files: dict | None = None, **params):
     if not config.TELEGRAM_BOT_TOKEN:
-        raise RuntimeError(".env faylida TELEGRAM_BOT_TOKEN yo'q")
+        raise RuntimeError("TELEGRAM_BOT_TOKEN sozlanmagan. Panel -> Sozlamalar -> Telegram bo'limida kiriting")
     url = API.format(token=config.TELEGRAM_BOT_TOKEN, method=method)
     resp = requests.post(url, data=params, files=files, timeout=120)
     data = resp.json()
@@ -63,7 +63,7 @@ def publish(post: dict) -> str:
     """Kanalga joylash. Tashqi post id'sini qaytaradi."""
     chat_id = config.TELEGRAM_CHANNEL_ID
     if not chat_id:
-        raise RuntimeError(".env faylida TELEGRAM_CHANNEL_ID yo'q")
+        raise RuntimeError("TELEGRAM_CHANNEL_ID sozlanmagan. Panel -> Sozlamalar -> Telegram bo'limida kiriting")
 
     caption = post["caption"]
     media = post.get("media_paths") or []

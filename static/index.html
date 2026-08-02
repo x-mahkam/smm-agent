@@ -116,8 +116,44 @@
   .b:disabled { opacity:.45; cursor:default; }
   .note { margin-top:16px; padding:12px 14px; border-left:3px solid var(--amber); background:var(--card); font-size:14px; }
   .note.err { border-left-color:var(--red); }
+  .note.okk { border-left-color:var(--green); }
   .hint { font-size:13px; color:var(--muted); margin-top:6px; }
   .placeholder { padding:80px 28px; text-align:center; color:var(--muted); }
+
+  /* ---------- sozlamalar ---------- */
+  .btn-head {
+    border:1px solid #3E5B52; color:#B7CCC2; padding:8px 16px; border-radius:8px; font-weight:500;
+  }
+  .btn-head.on { border-color:var(--amber); color:var(--amber); }
+  .banner {
+    display:none; padding:14px 28px; background:#FDF3DC; border-bottom:1px solid var(--rule);
+    font-size:14px;
+  }
+  .banner button { color:var(--pine); font-weight:500; text-decoration:underline; }
+  .settings { display:none; padding:26px 28px 80px; grid-template-columns:repeat(auto-fit,minmax(330px,1fr)); gap:20px; align-items:start; }
+  .settings.on { display:grid; }
+  .scard { background:var(--card); border:1px solid var(--rule); border-radius:12px; padding:20px 22px; }
+  .scard h3 {
+    font-family:"Bricolage Grotesque",sans-serif; font-weight:700; font-size:17px;
+    letter-spacing:-0.01em; display:flex; align-items:center; gap:8px;
+  }
+  .pill {
+    margin-left:auto; font-family:"IBM Plex Mono",monospace; font-size:10px; letter-spacing:.08em;
+    text-transform:uppercase; padding:3px 9px; border-radius:999px; border:1px solid var(--rule); color:var(--muted);
+  }
+  .pill.ok { border-color:var(--green); color:var(--green); }
+  .scard .desc { font-size:13px; color:var(--muted); margin-top:6px; }
+  .scard input, .scard select, .scard textarea {
+    width:100%; font:inherit; color:var(--ink); background:var(--paper);
+    border:1px solid var(--rule); border-radius:8px; padding:10px 12px;
+  }
+  .scard textarea { min-height:90px; font-family:"IBM Plex Mono",monospace; font-size:12px; }
+  .scard .actions { margin-top:18px; }
+  .snote { display:none; margin-top:14px; padding:10px 12px; border-radius:8px; font-size:13px; }
+  .snote.ok { display:block; background:#E7F0E9; color:var(--green); }
+  .snote.err { display:block; background:#F4E3DD; color:var(--red); }
+  .ytstat { font-family:"IBM Plex Mono",monospace; font-size:12px; margin-top:10px; color:var(--muted); }
+  .ytstat b { color:var(--green); font-weight:500; }
 </style>
 </head>
 <body>
@@ -129,11 +165,14 @@
   </div>
   <div class="spacer" style="flex:1"></div>
   <span class="badge" id="modeBadge">—</span>
+  <button class="btn-head" id="settingsBtn" onclick="toggleSettings()">⚙ Sozlamalar</button>
   <button class="btn-plan" id="planBtn">Yangi reja tuzish</button>
 </header>
 
+<div class="banner" id="setupBanner"></div>
 <div class="strip" id="strip"></div>
 <div class="cal" id="cal"></div>
+<section class="settings" id="settings"></section>
 
 <main>
   <section class="ledger">
@@ -161,6 +200,7 @@ const TABS = [
 ];
 
 let state = null, tab = "inbox", selected = null, busy = false;
+let view = "posts", settingsData = null;
 
 async function api(path, method="GET", body) {
   const res = await fetch(path, {
@@ -187,7 +227,25 @@ function render() {
   renderCal();
   renderTabs();
   renderList();
+  renderBanner();
   if (selected) renderDetail(state.posts.find(p => p.id === selected));
+}
+
+function renderBanner() {
+  const el = document.getElementById("setupBanner");
+  const s = state.setup || {};
+  const missing = [];
+  if (!s.ai) missing.push("AI kaliti");
+  if (!s.telegram) missing.push("Telegram");
+  if (!s.instagram) missing.push("Instagram");
+  if (!s.youtube) missing.push("YouTube");
+  if (view === "posts" && missing.length) {
+    el.innerHTML = `🔌 Hali ulanmagan: <b>${missing.join(", ")}</b> —
+      <button onclick="toggleSettings()">Sozlamalar bo'limida ulash</button>`;
+    el.style.display = "block";
+  } else {
+    el.style.display = "none";
+  }
 }
 
 function renderStrip() {
@@ -357,6 +415,201 @@ document.getElementById("planBtn").onclick = async () => {
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+}
+
+/* ================= Sozlamalar sahifasi ================= */
+
+function toggleSettings() { showView(view === "posts" ? "settings" : "posts"); }
+
+function showView(v) {
+  view = v;
+  const posts = v === "posts";
+  document.getElementById("strip").style.display = posts ? "" : "none";
+  document.getElementById("cal").style.display = posts ? "" : "none";
+  document.querySelector("main").style.display = posts ? "" : "none";
+  document.getElementById("settings").classList.toggle("on", !posts);
+  document.getElementById("settingsBtn").classList.toggle("on", !posts);
+  document.getElementById("settingsBtn").textContent = posts ? "⚙ Sozlamalar" : "← Postlarga qaytish";
+  renderBanner();
+  if (!posts) loadSettings();
+}
+
+async function loadSettings() {
+  settingsData = await api("/api/settings");
+  renderSettings();
+}
+
+const SFIELD = {
+  ANTHROPIC_API_KEY:  { label:"API kalit (sk-ant-...)", secret:true, hint:"console.anthropic.com dan olinadi" },
+  AI_MODEL:           { label:"Model" },
+  TELEGRAM_BOT_TOKEN: { label:"Bot token", secret:true, hint:"@BotFather dan olinadi. Bot kanalga admin bo'lishi shart." },
+  TELEGRAM_CHANNEL_ID:{ label:"Kanal", hint:"@kanalnomi yoki -100..." },
+  ADMIN_CHAT_ID:      { label:"Sizning chat id'ingiz", hint:"@userinfobot ga yozib bilib oling" },
+  TELEGRAM_GROUP_ID:  { label:"Guruh id (ixtiyoriy)", hint:"AI guruhdagi savollarga javob beradi" },
+  IG_USER_ID:         { label:"Instagram user id" },
+  IG_ACCESS_TOKEN:    { label:"Access token", secret:true, hint:"Meta developer app orqali, long-lived token" },
+  MEDIA_BASE_URL:     { label:"Media papkaning internet manzili", hint:"Instagram rasmni faqat ochiq URL orqali oladi" },
+  YOUTUBE_PRIVACY:    { label:"Video maxfiyligi", select:["public","unlisted","private"] },
+  YOUTUBE_CATEGORY_ID:{ label:"Kategoriya (22 = People & Blogs)" },
+  DRY_RUN:            { label:"Ish rejimi", select:[["true","Sinov — hech narsa joylanmaydi"],["false","Jonli — postlar haqiqatan joylanadi"]] },
+  TIMEZONE:           { label:"Vaqt mintaqasi" },
+  APPROVAL_LEAD_MINUTES:{ label:"Tasdiqqa necha daqiqa oldin yuborilsin" },
+};
+
+function sInput(key) {
+  const f = settingsData.fields[key] || { value:"", set:false };
+  const cfg = SFIELD[key] || { label:key };
+  let input;
+  if (cfg.select) {
+    const opts = cfg.select.map(o => {
+      const [val, lab] = Array.isArray(o) ? o : [o, o];
+      return `<option value="${val}" ${f.value===val?"selected":""}>${lab}</option>`;
+    }).join("");
+    input = `<select data-key="${key}">${opts}</select>`;
+  } else if (cfg.secret) {
+    const ph = f.set ? `${esc(f.value)} — o'zgartirish uchun yangisini yozing` : "kiritilmagan";
+    input = `<input type="password" data-key="${key}" data-secret="1" value="" placeholder="${ph}" autocomplete="off">`;
+  } else {
+    input = `<input type="text" data-key="${key}" value="${esc(f.value)}">`;
+  }
+  return `<label class="f">${cfg.label}</label>${input}` + (cfg.hint ? `<div class="hint">${cfg.hint}</div>` : "");
+}
+
+function renderSettings() {
+  const setup = settingsData.setup, yt = settingsData.youtube;
+  const pill = ok => `<span class="pill ${ok?"ok":""}">${ok ? "ulangan" : "ulanmagan"}</span>`;
+
+  document.getElementById("settings").innerHTML = `
+    <div class="scard" id="card-ai">
+      <h3>🤖 AI — Claude ${pill(setup.ai)}</h3>
+      <div class="desc">Post matnlarini yozadigan sun'iy intellekt. Bu kalit hamma narsa uchun kerak.</div>
+      ${sInput("ANTHROPIC_API_KEY")}${sInput("AI_MODEL")}
+      <div class="actions">
+        <button class="b ok" onclick="saveCard('card-ai')">Saqlash</button>
+        <button class="b ghost" onclick="testCard('card-ai','ai')">Tekshirish</button>
+      </div>
+      <div class="snote" id="note-card-ai"></div>
+    </div>
+
+    <div class="scard" id="card-tg">
+      <h3>✈️ Telegram ${pill(setup.telegram)}</h3>
+      <div class="desc">Kanalga post joylash va sizga tasdiq xabarlarini yuborish uchun.</div>
+      ${sInput("TELEGRAM_BOT_TOKEN")}${sInput("TELEGRAM_CHANNEL_ID")}${sInput("ADMIN_CHAT_ID")}${sInput("TELEGRAM_GROUP_ID")}
+      <div class="actions">
+        <button class="b ok" onclick="saveCard('card-tg')">Saqlash</button>
+        <button class="b ghost" onclick="testCard('card-tg','telegram')">Tekshirish</button>
+      </div>
+      <div class="snote" id="note-card-tg"></div>
+    </div>
+
+    <div class="scard" id="card-ig">
+      <h3>📸 Instagram ${pill(setup.instagram)}</h3>
+      <div class="desc">Meta Graph API orqali. Akkaunt Professional bo'lishi va Facebook Page'ga bog'langan bo'lishi kerak.</div>
+      ${sInput("IG_USER_ID")}${sInput("IG_ACCESS_TOKEN")}${sInput("MEDIA_BASE_URL")}
+      <div class="actions">
+        <button class="b ok" onclick="saveCard('card-ig')">Saqlash</button>
+        <button class="b ghost" onclick="testCard('card-ig','instagram')">Tekshirish</button>
+      </div>
+      <div class="snote" id="note-card-ig"></div>
+    </div>
+
+    <div class="scard" id="card-yt">
+      <h3>▶️ YouTube ${pill(setup.youtube)}</h3>
+      <div class="desc">Google Cloud Console'dan OAuth client (Desktop app) yaratib,
+        <span class="mono">client_secret.json</span> faylining ichini quyiga qo'ying.</div>
+      <div class="ytstat">
+        client_secret.json: ${yt.secret ? "<b>✓ yuklangan</b>" : "— yo'q"} ·
+        Google ulanishi: ${yt.token ? "<b>✓ ulangan</b>" : "— yo'q"}
+      </div>
+      <label class="f">client_secret.json ichidagi matn</label>
+      <textarea id="ytSecret" placeholder='{"installed":{"client_id":"...", ...}}'></textarea>
+      ${sInput("YOUTUBE_PRIVACY")}${sInput("YOUTUBE_CATEGORY_ID")}
+      <div class="actions">
+        <button class="b ghost" onclick="saveYtSecret()">Faylni saqlash</button>
+        <button class="b ok" onclick="ytAuth()" ${yt.secret ? "" : "disabled"}>Google orqali ulash</button>
+        ${yt.token ? `<button class="b danger" onclick="ytLogout()">Uzish</button>` : ""}
+        <button class="b ghost" onclick="saveCard('card-yt')">Saqlash</button>
+      </div>
+      <div class="snote" id="note-card-yt"></div>
+    </div>
+
+    <div class="scard" id="card-mode">
+      <h3>⚙️ Ish rejimi</h3>
+      <div class="desc">Avval sinov rejimida tekshiring — hech narsa joylanmaydi. Keyin jonli rejimga o'ting.</div>
+      ${sInput("DRY_RUN")}${sInput("TIMEZONE")}${sInput("APPROVAL_LEAD_MINUTES")}
+      <div class="actions">
+        <button class="b ok" onclick="saveCard('card-mode')">Saqlash</button>
+      </div>
+      <div class="snote" id="note-card-mode"></div>
+    </div>
+  `;
+}
+
+function snote(cardId, ok, msg) {
+  const el = document.getElementById("note-" + cardId);
+  el.className = "snote " + (ok ? "ok" : "err");
+  el.textContent = msg;
+}
+
+async function saveCard(cardId) {
+  const values = {};
+  document.querySelectorAll(`#${cardId} [data-key]`).forEach(el => {
+    if (el.dataset.secret && !el.value.trim()) return; // yashirin maydon bo'sh — o'zgartirilmaydi
+    values[el.dataset.key] = el.value;
+  });
+  try {
+    await api("/api/settings", "POST", { values });
+    snote(cardId, true, "✓ Saqlandi");
+    settingsData = await api("/api/settings");
+    renderSettings();
+    snote(cardId, true, "✓ Saqlandi");
+    load();
+  } catch (e) { snote(cardId, false, "Xato: " + e.message); }
+}
+
+async function testCard(cardId, platform) {
+  snote(cardId, true, "⏳ Tekshirilyapti...");
+  try {
+    const r = await api(`/api/settings/test/${platform}`, "POST");
+    snote(cardId, r.ok, r.message);
+  } catch (e) { snote(cardId, false, "Xato: " + e.message); }
+}
+
+async function saveYtSecret() {
+  const content = document.getElementById("ytSecret").value.trim();
+  if (!content) return snote("card-yt", false, "Avval faylning ichini qo'ying");
+  try {
+    const r = await api("/api/settings/youtube/secret", "POST", { content });
+    settingsData = await api("/api/settings");
+    renderSettings();
+    snote("card-yt", true, r.message);
+  } catch (e) { snote("card-yt", false, "Xato: " + e.message); }
+}
+
+async function ytAuth() {
+  try {
+    const r = await api("/api/settings/youtube/auth", "POST");
+    snote("card-yt", r.ok, r.message);
+    const timer = setInterval(async () => {
+      settingsData = await api("/api/settings");
+      const job = settingsData.youtube.auth_job || "";
+      if (job === "done" || job.startsWith("error")) {
+        clearInterval(timer);
+        renderSettings();
+        snote("card-yt", job === "done", job === "done" ? "✓ YouTube ulandi!" : "Xato: " + job.slice(6));
+        load();
+      }
+    }, 3000);
+  } catch (e) { snote("card-yt", false, "Xato: " + e.message); }
+}
+
+async function ytLogout() {
+  if (!confirm("YouTube ulanishi uziladi. Davom etamizmi?")) return;
+  await api("/api/settings/youtube/logout", "POST");
+  settingsData = await api("/api/settings");
+  renderSettings();
+  snote("card-yt", true, "YouTube uzildi");
+  load();
 }
 
 load();

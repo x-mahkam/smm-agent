@@ -27,7 +27,10 @@ import publisher
 log = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-TZ = ZoneInfo(config.TIMEZONE)
+
+
+def _tz() -> ZoneInfo:
+    return ZoneInfo(config.TIMEZONE)
 
 app = FastAPI(title="SMM agent paneli", docs_url=None, redoc_url=None)
 app.mount("/media", StaticFiles(directory=config.MEDIA_DIR), name="media")
@@ -47,6 +50,14 @@ class EditBody(BaseModel):
     caption: str | None = None
     hashtags: str | None = None
     scheduled_at: str | None = None  # mahalliy vaqt: "2026-08-05T21:00"
+
+
+class SettingsBody(BaseModel):
+    values: dict[str, str]
+
+
+class SecretFileBody(BaseModel):
+    content: str
 
 
 # ---------------------------------------------------------------- sahifa
@@ -77,11 +88,22 @@ def state():
         },
         "dry_run": config.DRY_RUN,
         "jobs": _jobs,
+        "setup": _setup_status(),
+    }
+
+
+def _setup_status() -> dict:
+    """Qaysi platformalar ulangani — panel banneri va sozlamalar sahifasi uchun."""
+    return {
+        "ai": bool(config.ANTHROPIC_API_KEY),
+        "telegram": bool(config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHANNEL_ID),
+        "instagram": bool(config.IG_USER_ID and config.IG_ACCESS_TOKEN),
+        "youtube": config.YOUTUBE_TOKEN_FILE.exists(),
     }
 
 
 def _serialize(post: dict, status: str) -> dict:
-    local = datetime.fromisoformat(post["scheduled_at"]).astimezone(TZ)
+    local = datetime.fromisoformat(post["scheduled_at"]).astimezone(_tz())
     media = [f"/media/{Path(p).name}" for p in post["media_paths"]]
     return {
         "id": post["id"],
@@ -105,7 +127,7 @@ def _serialize(post: dict, status: str) -> dict:
 
 def _stats(posts: list[dict]) -> dict:
     by_status = Counter(p["status"] for p in posts)
-    now = datetime.now(TZ)
+    now = datetime.now(_tz())
 
     upcoming = defaultdict(int)
     for p in posts:
@@ -157,6 +179,139 @@ def _channel_stats() -> dict:
         return {}
 
 
+# ---------------------------------------------------------------- sozlamalar
+
+# Qiymati yashirin ko'rsatiladigan kalitlar
+SECRET_KEYS = {"ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "IG_ACCESS_TOKEN"}
+# Panel orqali o'zgartirish mumkin bo'lgan kalitlar
+EDITABLE_KEYS = set(config.DEFAULTS) - {"YOUTUBE_CLIENT_SECRETS"}
+
+
+def _mask(value: str) -> str:
+    return "••••••" + value[-4:] if len(value) > 8 else "••••••••"
+
+
+@app.get("/api/settings")
+def get_settings():
+    import os
+
+    stored = db.all_settings()
+    fields = {}
+    for key in sorted(EDITABLE_KEYS):
+        value = config.get(key)
+        source = "db" if stored.get(key) else ("env" if os.getenv(key) else "default")
+        if value and key in SECRET_KEYS:
+            value = _mask(value)
+        fields[key] = {"value": value or "", "set": bool(value), "source": source}
+
+    return {
+        "fields": fields,
+        "setup": _setup_status(),
+        "youtube": {
+            "secret": config.YOUTUBE_CLIENT_SECRETS.exists(),
+            "token": config.YOUTUBE_TOKEN_FILE.exists(),
+            "auth_job": _jobs.get("youtube_auth", ""),
+        },
+    }
+
+
+@app.post("/api/settings")
+def save_settings(body: SettingsBody):
+    saved = 0
+    for key, value in body.values.items():
+        if key not in EDITABLE_KEYS:
+            continue
+        value = value.strip()
+        if "•" in value:  # yashirin ko'rinishdagi qiymat qaytib keldi — o'zgartirilmagan
+            continue
+        db.set_setting(key, value)
+        saved += 1
+    return {"ok": True, "saved": saved, "setup": _setup_status()}
+
+
+@app.post("/api/settings/test/telegram")
+def test_telegram():
+    from platforms import telegram_pub as tg
+
+    try:
+        me = tg.call("getMe")
+        info = f"Bot topildi: @{me['username']}"
+        if config.TELEGRAM_CHANNEL_ID:
+            count = tg.call("getChatMemberCount", chat_id=config.TELEGRAM_CHANNEL_ID)
+            info += f" · kanalda {count} obunachi"
+        return {"ok": True, "message": info}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "message": str(exc)}
+
+
+@app.post("/api/settings/test/instagram")
+def test_instagram():
+    from platforms import instagram_pub as ig
+
+    try:
+        if not (config.IG_USER_ID and config.IG_ACCESS_TOKEN):
+            return {"ok": False, "message": "IG_USER_ID va IG_ACCESS_TOKEN kiritilmagan"}
+        data = ig._get(config.IG_USER_ID, fields="username")
+        quota = ig.remaining_quota()
+        return {"ok": True, "message": f"Akkaunt: @{data.get('username')} · 24 soatda yana {quota} ta post mumkin"}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "message": str(exc)}
+
+
+@app.post("/api/settings/test/ai")
+def test_ai():
+    try:
+        ai_writer.client().models.list(limit=1)
+        return {"ok": True, "message": f"Claude API ishlayapti · model: {config.AI_MODEL}"}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "message": str(exc)}
+
+
+@app.post("/api/settings/youtube/secret")
+def save_youtube_secret(body: SecretFileBody):
+    import json as _json
+
+    try:
+        data = _json.loads(body.content)
+    except _json.JSONDecodeError as exc:
+        raise HTTPException(400, f"JSON xato: {exc}") from exc
+    if not isinstance(data, dict) or not ({"installed", "web"} & set(data)):
+        raise HTTPException(400, "Bu client_secret.json faylga o'xshamaydi ('installed' yoki 'web' kaliti yo'q)")
+
+    config.YOUTUBE_CLIENT_SECRETS.write_text(body.content, encoding="utf-8")
+    return {"ok": True, "message": f"Saqlandi: {config.YOUTUBE_CLIENT_SECRETS.name}"}
+
+
+@app.post("/api/settings/youtube/auth")
+def youtube_auth(tasks: BackgroundTasks):
+    if not config.YOUTUBE_CLIENT_SECRETS.exists():
+        raise HTTPException(400, "Avval client_secret.json faylini yuklang")
+    with _lock:
+        if _jobs.get("youtube_auth") == "running":
+            return {"ok": False, "message": "Avtorizatsiya allaqachon ketyapti — brauzer oynasini tekshiring"}
+        _jobs["youtube_auth"] = "running"
+    tasks.add_task(_run_youtube_auth)
+    return {"ok": True, "message": "Brauzerda Google oynasi ochiladi — akkauntingizga ruxsat bering"}
+
+
+def _run_youtube_auth() -> None:
+    try:
+        from platforms import youtube_pub
+
+        youtube_pub.authorize()
+        _jobs["youtube_auth"] = "done"
+    except Exception as exc:  # noqa: BLE001
+        log.exception("YouTube avtorizatsiyasida xato")
+        _jobs["youtube_auth"] = f"error:{exc}"
+
+
+@app.post("/api/settings/youtube/logout")
+def youtube_logout():
+    config.YOUTUBE_TOKEN_FILE.unlink(missing_ok=True)
+    _jobs.pop("youtube_auth", None)
+    return {"ok": True, "message": "YouTube uzildi"}
+
+
 # ---------------------------------------------------------------- amallar
 
 @app.post("/api/posts/{post_id}/approve")
@@ -182,7 +337,7 @@ def edit(post_id: int, body: EditBody):
     if body.hashtags is not None:
         fields["hashtags"] = body.hashtags.strip() or None
     if body.scheduled_at:
-        local = datetime.fromisoformat(body.scheduled_at).replace(tzinfo=TZ)
+        local = datetime.fromisoformat(body.scheduled_at).replace(tzinfo=_tz())
         fields["scheduled_at"] = local.astimezone(ZoneInfo("UTC")).isoformat()
     if fields:
         db.update(post_id, **fields)

@@ -11,14 +11,17 @@ import brand
 import config
 
 _client: Anthropic | None = None
+_client_key: str | None = None
 
 
 def client() -> Anthropic:
-    global _client
-    if _client is None:
-        if not config.ANTHROPIC_API_KEY:
-            raise RuntimeError(".env faylida ANTHROPIC_API_KEY yo'q")
-        _client = Anthropic(api_key=config.ANTHROPIC_API_KEY)
+    global _client, _client_key
+    key = config.ANTHROPIC_API_KEY
+    if not key:
+        raise RuntimeError("ANTHROPIC_API_KEY sozlanmagan. Panel -> Sozlamalar -> AI bo'limida kiriting")
+    if _client is None or _client_key != key:
+        _client = Anthropic(api_key=key)
+        _client_key = key
     return _client
 
 
