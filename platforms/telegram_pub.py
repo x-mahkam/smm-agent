@@ -1,0 +1,82 @@
+"""Telegram Bot API. Eng oson platforma — bot kanalga admin bo'lsa kifoya."""
+
+import logging
+from pathlib import Path
+
+import requests
+
+import config
+
+log = logging.getLogger(__name__)
+API = "https://api.telegram.org/bot{token}/{method}"
+
+
+def call(method: str, files: dict | None = None, **params):
+    if not config.TELEGRAM_BOT_TOKEN:
+        raise RuntimeError(".env faylida TELEGRAM_BOT_TOKEN yo'q")
+    url = API.format(token=config.TELEGRAM_BOT_TOKEN, method=method)
+    resp = requests.post(url, data=params, files=files, timeout=120)
+    data = resp.json()
+    if not data.get("ok"):
+        raise RuntimeError(f"Telegram {method}: {data.get('description')}")
+    return data["result"]
+
+
+def send_message(chat_id, text: str, reply_markup=None, reply_to=None, preview=True):
+    import json as _json
+
+    return call(
+        "sendMessage",
+        chat_id=chat_id,
+        text=text,
+        parse_mode="HTML",
+        disable_web_page_preview=not preview,
+        reply_to_message_id=reply_to,
+        reply_markup=_json.dumps(reply_markup) if reply_markup else None,
+    )
+
+
+def send_photo(chat_id, photo_path: str, caption: str = ""):
+    with open(photo_path, "rb") as f:
+        return call(
+            "sendPhoto",
+            files={"photo": f},
+            chat_id=chat_id,
+            caption=caption[:1024],
+            parse_mode="HTML",
+        )
+
+
+def send_video(chat_id, video_path: str, caption: str = ""):
+    with open(video_path, "rb") as f:
+        return call(
+            "sendVideo",
+            files={"video": f},
+            chat_id=chat_id,
+            caption=caption[:1024],
+            parse_mode="HTML",
+            supports_streaming=True,
+        )
+
+
+def publish(post: dict) -> str:
+    """Kanalga joylash. Tashqi post id'sini qaytaradi."""
+    chat_id = config.TELEGRAM_CHANNEL_ID
+    if not chat_id:
+        raise RuntimeError(".env faylida TELEGRAM_CHANNEL_ID yo'q")
+
+    caption = post["caption"]
+    media = post.get("media_paths") or []
+
+    if config.DRY_RUN:
+        log.info("[DRY_RUN] Telegram: %s", caption[:80])
+        return "dry-run"
+
+    if media and Path(media[0]).suffix.lower() in {".mp4", ".mov"}:
+        result = send_video(chat_id, media[0], caption)
+    elif media:
+        result = send_photo(chat_id, media[0], caption)
+    else:
+        result = send_message(chat_id, caption)
+
+    return str(result["message_id"])

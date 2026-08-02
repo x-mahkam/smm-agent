@@ -1,0 +1,19 @@
+services:
+  agent:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./media:/app/media
+      - ./client_secret.json:/app/client_secret.json:ro
+
+  # Instagram media'ni ochiq URL orqali beradi.
+  # MEDIA_BASE_URL ni shu servisning tashqi manziliga qo'ying.
+  media:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./media:/usr/share/nginx/html:ro

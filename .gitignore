@@ -1,0 +1,20 @@
+# Sirlar — hech qachon commit qilinmasin
+.env
+client_secret.json
+data/
+*.token.json
+
+# Yaratilgan media
+media/*
+!media/namuna.png
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.ruff_cache/
+
+# OS
+.DS_Store

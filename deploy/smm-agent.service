@@ -1,0 +1,16 @@
+[Unit]
+Description=SMM agent (Telegram + Instagram + YouTube)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/smm-agent
+ExecStart=/opt/smm-agent/.venv/bin/python main.py run
+Restart=always
+RestartSec=10
+User=smm
+EnvironmentFile=/opt/smm-agent/.env
+
+[Install]
+WantedBy=multi-user.target

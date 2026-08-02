@@ -1,0 +1,7 @@
+anthropic>=0.40
+requests>=2.31
+python-dotenv>=1.0
+APScheduler>=3.10
+playwright>=1.45
+google-api-python-client>=2.130
+google-auth-oauthlib>=1.2

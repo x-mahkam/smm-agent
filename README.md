@@ -1,0 +1,157 @@
+# SMM agent — Oila Hisobchi
+
+Telegram, Instagram va YouTube kanallarini bitta joydan boshqaradigan AI agent.
+
+Ishlash tartibi: AI haftalik reja tuzadi → matn va rasmni tayyorlaydi →
+sizga Telegramda tasdiqqa yuboradi → siz tugma bosasiz → belgilangan vaqtda o'zi joylaydi.
+
+Sizdan kuniga 3-5 daqiqa ketadi.
+
+---
+
+## 1. O'rnatish
+
+```bash
+git clone <sizning-repo> smm-agent && cd smm-agent
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+playwright install chromium          # rasm chizish uchun brauzer
+cp .env.example .env                 # keyin .env ni to'ldiring
+python main.py init
+```
+
+Python 3.11+ kerak (`zoneinfo` uchun).
+
+## 2. Kalitlarni olish
+
+### Telegram (10 daqiqa)
+1. [@BotFather](https://t.me/BotFather) ga `/newbot` yozing → `TELEGRAM_BOT_TOKEN`
+2. Botni kanalingizga **admin** qilib qo'shing, "Post joylash" huquqini bering
+3. `TELEGRAM_CHANNEL_ID` — `@kanalnomi` yoki `-100...` ko'rinishida
+4. [@userinfobot](https://t.me/userinfobot) ga yozing → `ADMIN_CHAT_ID`
+5. Guruh uchun: botni guruhga qo'shing, Privacy Mode'ni BotFather orqali o'chiring
+
+### Instagram (2-4 hafta, shuning uchun BUGUN boshlang)
+1. Instagram akkauntni Professional (Business) ga o'tkazing
+2. Uni Facebook Page'ga bog'lang
+3. [developers.facebook.com](https://developers.facebook.com) da app yarating
+4. `instagram_basic` va `instagram_business_content_publish` ruxsatlarini so'rang
+5. App Review'dan o'ting (odatda 2-4 hafta)
+6. Long-lived token oling → `IG_ACCESS_TOKEN`, `IG_USER_ID`
+
+> **Muhim:** Instagram media'ni faqat ochiq URL orqali qabul qiladi. `media/` papkasini
+> nginx yoki Caddy bilan internetga chiqaring va manzilini `MEDIA_BASE_URL` ga yozing.
+> Bunisiz Instagram qismi ishlamaydi.
+
+### YouTube (30 daqiqa)
+1. Google Cloud Console → yangi loyiha → YouTube Data API v3 ni yoqing
+2. OAuth client (Desktop app) yarating, `client_secret.json` ni yuklab oling
+3. Kompyuteringizda `python main.py youtube-auth` bajaring
+4. Hosil bo'lgan `data/youtube_token.json` ni serverga ko'chiring
+
+Kvota: kuniga 10 000 birlik, bitta yuklash 1600 → **kuniga taxminan 6 ta video**.
+
+## 3. Brendni sozlash
+
+`brand.py` — loyihadagi eng muhim fayl. Kontent sifati to'g'ridan-to'g'ri shu matnga bog'liq.
+Ilova nomi, funksiyalar ro'yxati, ohang, taqiqlangan iboralar — hammasi shu yerda.
+Boshqa kodga tegmasdan brendni butunlay o'zgartira olasiz.
+
+`FEATURES` ro'yxatiga faqat **haqiqatan mavjud** funksiyalarni yozing — AI o'zidan
+imkoniyat "o'ylab topmasligi" uchun.
+
+## 4. Ishga tushirish
+
+Avval sinov rejimida (`.env` da `DRY_RUN=true`):
+
+```bash
+python main.py plan       # haftalik reja tuzish
+python main.py queue      # nima rejalashtirilganini ko'rish
+python main.py preview 1  # 1-postning rasmini chizib ko'rish
+```
+
+Hammasi yoqsa `DRY_RUN=false` qilib, doimiy rejimga o'ting:
+
+```bash
+python main.py run
+```
+
+Serverda uzluksiz ishlashi uchun systemd:
+
+```ini
+# /etc/systemd/system/smm-agent.service
+[Unit]
+Description=SMM agent
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/smm-agent
+ExecStart=/opt/smm-agent/.venv/bin/python main.py run
+Restart=always
+RestartSec=10
+User=www-data
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl enable --now smm-agent
+journalctl -u smm-agent -f
+```
+
+## 5. Kundalik ishlatish
+
+Post vaqtidan 3 soat oldin bot sizga Telegramda draft yuboradi:
+
+- **✅ Tasdiqlash** — navbatga qo'yiladi, vaqti kelganda o'zi joylanadi
+- **✏️ Qayta yozish** — izohingizni yozasiz ("qisqaroq qil", "raqam qo'sh"), AI qayta yozadi
+- **❌ Rad etish** — o'chiriladi
+
+Botga yozadigan buyruqlar:
+- `/navbat` — kutayotgan postlar
+- `/reja` — yangi haftalik reja tuzish
+
+## 6. Video qismi
+
+Video eng ko'p qo'l mehnati talab qiladigan joy. Amaliy usul:
+
+1. Ilovangiz ekranidan 5-6 ta qisqa yozuv oling (byudjet qo'shish, hisobot ko'rish)
+2. AI ssenariy va ovoz matnini yozadi (`video_script` maydonida keladi)
+3. `ffmpeg` bilan matn va musiqa qo'shasiz
+4. Tayyor faylni biriktirasiz:
+
+```bash
+python main.py attach 12 media/reel_12.mp4
+```
+
+Bitta 20-30 soniyalik vertikal video (1080×1920) uchalasiga ham ketadi:
+Instagram Reels, YouTube Shorts, Telegram.
+
+## 7. Fayllar
+
+| Fayl | Vazifasi |
+|---|---|
+| `brand.py` | Brend konteksti — eng ko'p tahrirlaydiganingiz |
+| `planner.py` | Haftalik reja, platformalar bo'yicha kvota |
+| `ai_writer.py` | Claude API bilan matn yaratish va qayta yozish |
+| `image_maker.py` | HTML shablonni PNG rasmga aylantirish |
+| `templates/post.html` | Rasm dizayni — ranglar va shriftlar shu yerda |
+| `approval_bot.py` | Telegram tasdiqlash boti va guruh FAQ javoblari |
+| `publisher.py` | Vaqti kelgan postlarni joylash |
+| `platforms/` | Har bir tarmoq uchun alohida adapter |
+| `db.py` | SQLite post navbati |
+
+## 8. Cheklovlar
+
+- **Facebook guruhlari** — Meta 2024-yil aprelida Groups API'ni butunlay o'chirgan.
+  Guruhga avtomatik post joylash **texnik jihatdan imkonsiz**, faqat qo'lda.
+- **Instagram** — 24 soatda 100 ta post. Karusel bitta hisoblanadi.
+- **YouTube** — kuniga ~6 ta yuklash.
+- **Telegram** — amalda cheklov yo'q, lekin kuniga 3 tadan ko'p post obunachini charchatadi.
+
+## 9. Xavfsizlik
+
+- `.env` va `client_secret.json` hech qachon git'ga tushmasin (`.gitignore` da bor)
+- Instagram tokeni 60 kunda tugaydi — yangilashni eslatib qo'ying
+- `DRY_RUN=true` bilan sinamasdan turib jonli rejimga o'tmang

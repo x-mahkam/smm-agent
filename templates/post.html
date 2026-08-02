@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --pine:   #12302A;
+    --paper:  #F0EBDD;
+    --ink:    #16211C;
+    --muted:  #6B7A70;
+    --amber:  #E0A32E;
+    --rule:   #D3CBB6;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1350px; }
+  body {
+    background: var(--pine);
+    font-family: "Inter", sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .card {
+    position: relative;
+    width: 992px;
+    height: 1262px;
+    background: var(--paper);
+    border-radius: 10px;
+    padding: 76px 72px 64px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* daftar chetidagi qizil-emas, kehribar chiziq */
+  .card::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 10px;
+    background: var(--amber);
+  }
+
+  .meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 21px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding-bottom: 22px;
+    border-bottom: 1.5px solid var(--rule);
+  }
+  .meta .brand { color: var(--ink); font-weight: 500; }
+
+  .headline {
+    font-family: "Bricolage Grotesque", sans-serif;
+    font-weight: 700;
+    font-size: 92px;
+    line-height: 1.02;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+    margin-top: 64px;
+    text-wrap: balance;
+  }
+
+  .lines {
+    margin-top: auto;
+    padding-top: 56px;
+    list-style: none;
+  }
+  .lines li {
+    display: grid;
+    grid-template-columns: 74px 1fr;
+    align-items: start;
+    gap: 20px;
+    padding: 28px 0;
+    border-top: 1.5px solid var(--rule);
+    font-size: 37px;
+    line-height: 1.35;
+    color: var(--ink);
+  }
+  .lines li:last-child { border-bottom: 1.5px solid var(--rule); }
+  .lines .n {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 26px;
+    font-weight: 500;
+    color: var(--amber);
+    padding-top: 10px;
+  }
+
+  .foot {
+    margin-top: 40px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 25px;
+    color: var(--muted);
+  }
+  .foot .cta {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 23px;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+    border: 1.5px solid var(--ink);
+    border-radius: 999px;
+    padding: 12px 26px;
+  }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="meta">
+      <span class="brand" id="brand">Oila Hisobchi</span>
+      <span id="stamp">—</span>
+    </div>
+
+    <h1 class="headline" id="headline">Sarlavha</h1>
+
+    <ul class="lines" id="lines"></ul>
+
+    <div class="foot">
+      <span id="footnote"></span>
+      <span class="cta" id="cta">example.uz</span>
+    </div>
+  </div>
+
+<script>
+  // Python shu obyektni almashtiradi
+  const DATA = window.__POST_DATA__ || {
+    brand: "Oila Hisobchi",
+    stamp: "01 / 2026",
+    headline: "Sarlavha shu yerda turadi",
+    lines: ["Birinchi qator", "Ikkinchi qator"],
+    footnote: "",
+    cta: "example.uz"
+  };
+
+  document.getElementById("brand").textContent = DATA.brand || "";
+  document.getElementById("stamp").textContent = DATA.stamp || "";
+  document.getElementById("headline").textContent = DATA.headline || "";
+  document.getElementById("cta").textContent = DATA.cta || "";
+
+  const foot = document.getElementById("footnote");
+  foot.textContent = DATA.footnote || "";
+
+  const ul = document.getElementById("lines");
+  (DATA.lines || []).forEach((text, i) => {
+    const li = document.createElement("li");
+    const n = document.createElement("span");
+    n.className = "n";
+    n.textContent = String(i + 1).padStart(2, "0");
+    const t = document.createElement("span");
+    t.textContent = text;
+    li.append(n, t);
+    ul.append(li);
+  });
+
+  // uzun sarlavha kartadan chiqib ketmasligi uchun
+  const h = document.getElementById("headline");
+  let size = 92;
+  while (h.scrollHeight > 420 && size > 46) {
+    size -= 4;
+    h.style.fontSize = size + "px";
+  }
+
+  // qatorlar ko'p bo'lsa siqamiz
+  let ls = 37;
+  while (ul.scrollHeight > 620 && ls > 24) {
+    ls -= 2;
+    ul.querySelectorAll("li").forEach(li => (li.style.fontSize = ls + "px"));
+  }
+</script>
+</body>
+</html>
