@@ -36,6 +36,8 @@ jobs:
           --collect-all apscheduler
           --collect-data googleapiclient
           --collect-data tzdata
+          --collect-all imageio_ffmpeg
+          --collect-all multipart
           app_launcher.py
 
       - name: ZIP qilish

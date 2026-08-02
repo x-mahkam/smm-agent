@@ -1,20 +1,31 @@
-"""Claude API bilan kontent yaratish."""
+"""AI bilan kontent yaratish.
+
+Bir nechta provayder qo'llab-quvvatlanadi: Claude, ChatGPT, Gemini, Grok.
+Kaliti kiritilgan har qandayi ishlaydi; AI_PROVIDER="auto" bo'lsa birinchisi
+ishlatiladi, xato bersa keyingisiga o'tiladi.
+"""
 
 import json
+import logging
 import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from anthropic import Anthropic
+import requests as _requests
 
 import brand
 import config
 
-_client: Anthropic | None = None
+log = logging.getLogger(__name__)
+
+_client = None
 _client_key: str | None = None
 
 
-def client() -> Anthropic:
+def client():
+    """Anthropic mijozi (eski kod va test uchun)."""
+    from anthropic import Anthropic
+
     global _client, _client_key
     key = config.ANTHROPIC_API_KEY
     if not key:
@@ -25,7 +36,7 @@ def client() -> Anthropic:
     return _client
 
 
-def _ask(prompt: str, max_tokens: int = 4000) -> str:
+def _ask_claude(prompt: str, max_tokens: int) -> str:
     resp = client().messages.create(
         model=config.AI_MODEL,
         max_tokens=max_tokens,
@@ -33,6 +44,94 @@ def _ask(prompt: str, max_tokens: int = 4000) -> str:
         messages=[{"role": "user", "content": prompt}],
     )
     return "".join(block.text for block in resp.content if block.type == "text")
+
+
+def _ask_openai_compat(base_url: str, api_key: str, model: str, prompt: str, max_tokens: int) -> str:
+    """ChatGPT, Gemini va Grok bir xil (OpenAI-uslub) API bilan ishlaydi."""
+    resp = _requests.post(
+        f"{base_url}/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json={
+            "model": model,
+            "max_completion_tokens": max_tokens,
+            "messages": [
+                {"role": "system", "content": brand.system_prompt()},
+                {"role": "user", "content": prompt},
+            ],
+        },
+        timeout=180,
+    )
+    data = resp.json()
+    if "error" in data:
+        err = data["error"]
+        raise RuntimeError(err.get("message") if isinstance(err, dict) else str(err))
+    resp.raise_for_status()
+    return data["choices"][0]["message"]["content"]
+
+
+# nom -> (kalit nomi, so'rovchi funksiya)
+PROVIDERS = {
+    "claude": ("ANTHROPIC_API_KEY", _ask_claude),
+    "chatgpt": (
+        "OPENAI_API_KEY",
+        lambda p, m: _ask_openai_compat(
+            "https://api.openai.com/v1", config.OPENAI_API_KEY, config.OPENAI_MODEL, p, m
+        ),
+    ),
+    "gemini": (
+        "GEMINI_API_KEY",
+        lambda p, m: _ask_openai_compat(
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            config.GEMINI_API_KEY, config.GEMINI_MODEL, p, m,
+        ),
+    ),
+    "grok": (
+        "GROK_API_KEY",
+        lambda p, m: _ask_openai_compat(
+            "https://api.x.ai/v1", config.GROK_API_KEY, config.GROK_MODEL, p, m
+        ),
+    ),
+}
+
+
+def configured_providers() -> list[str]:
+    """Kaliti kiritilgan provayderlar, ustunlik tartibida."""
+    return [name for name, (key, _) in PROVIDERS.items() if config.get(key)]
+
+
+def _provider_order() -> list[str]:
+    chosen = (config.AI_PROVIDER or "auto").strip().lower()
+    available = configured_providers()
+    if chosen != "auto" and chosen in PROVIDERS:
+        if not config.get(PROVIDERS[chosen][0]):
+            raise RuntimeError(
+                f"{chosen} tanlangan, lekin API kaliti kiritilmagan. "
+                "Panel -> Sozlamalar -> AI bo'limida kiriting"
+            )
+        # tanlangani birinchi, qolganlari zaxira sifatida
+        return [chosen] + [n for n in available if n != chosen]
+    if not available:
+        raise RuntimeError(
+            "Hech qanday AI kaliti kiritilmagan. "
+            "Panel -> Sozlamalar -> AI bo'limida kamida bittasini kiriting"
+        )
+    return available
+
+
+def _ask(prompt: str, max_tokens: int = 4000) -> str:
+    errors = []
+    for name in _provider_order():
+        try:
+            return PROVIDERS[name][1](prompt, max_tokens)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("AI provayder %s ishlamadi: %s", name, exc)
+            errors.append(f"{name}: {exc}")
+    raise RuntimeError("Hech qaysi AI javob bermadi. " + " | ".join(errors))
+
+
+def ask_provider(name: str, prompt: str, max_tokens: int = 200) -> str:
+    """Bitta aniq provayderdan so'rash (sozlamalarda tekshirish uchun)."""
+    return PROVIDERS[name][1](prompt, max_tokens)
 
 
 def _parse_json(raw: str):
@@ -124,6 +223,24 @@ Mening izohim: {instruction}
 Javobni FAQAT JSON obyekt sifatida qaytaring:
 {{"caption": "...", "hashtags": "...", "image_spec": {{"headline": "...", "lines": [...], "footnote": "..."}}}}"""
     return _parse_json(_ask(prompt, max_tokens=2000))
+
+
+def caption_for_upload(brief: str, platform: str, is_video: bool) -> dict:
+    """Foydalanuvchi yuklagan rasm/video uchun post matni yozish."""
+    media_word = "video" if is_video else "rasm"
+    prompt = f"""Men ijtimoiy tarmoqqa o'zimning {media_word}imni joylamoqchiman.
+
+{media_word.capitalize()} nima haqida: {brief or "aytilmagan — brendga mos umumiy matn yozing"}
+Platforma: {platform}
+
+Javobni FAQAT JSON obyekt sifatida qaytaring, boshqa hech narsa yozmang:
+{{"topic": "3-5 so'zli ichki sarlavha", "caption": "postning to'liq matni", "hashtags": "#tag1 #tag2 (faqat instagram uchun 5-8 ta, boshqa platformalar uchun bo'sh qator)"}}
+
+Qoidalar:
+- telegram: 300-700 belgi, samimiy ohang
+- instagram: 100-400 belgi + hashtaglar
+- youtube: sarlavha sifatida topic ishlatiladi, caption video tavsifi bo'ladi (200-600 belgi)"""
+    return _parse_json(_ask(prompt, max_tokens=1500))
 
 
 def answer_faq(question: str) -> str:

@@ -165,6 +165,7 @@
   </div>
   <div class="spacer" style="flex:1"></div>
   <span class="badge" id="modeBadge">—</span>
+  <button class="btn-head" id="uploadBtn" onclick="toggleUpload()">➕ O'z postim</button>
   <button class="btn-head" id="settingsBtn" onclick="toggleSettings()">⚙ Sozlamalar</button>
   <button class="btn-plan" id="planBtn">Yangi reja tuzish</button>
 </header>
@@ -173,6 +174,46 @@
 <div class="strip" id="strip"></div>
 <div class="cal" id="cal"></div>
 <section class="settings" id="settings"></section>
+
+<section class="settings" id="upload">
+  <div class="scard" style="max-width:560px">
+    <h3>➕ O'z postim — rasm yoki video joylash</h3>
+    <div class="desc">O'zingizning rasm yoki videongizni bering — AI matnini yozadi,
+      xohlasangiz videoga musiqa qo'shadi va tanlagan tarmoqlaringizga joylaydi.</div>
+
+    <label class="f">1. Rasm yoki video fayl</label>
+    <input type="file" id="upMedia" accept="image/*,video/*">
+
+    <label class="f">2. Musiqa (ixtiyoriy, faqat video uchun)</label>
+    <input type="file" id="upAudio" accept="audio/*">
+    <div class="hint">mp3/m4a fayl. Videoning asl ovozi o'rniga shu musiqa qo'yiladi.</div>
+
+    <label class="f">3. Qayerga joylansin</label>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:4px">
+      <label><input type="checkbox" class="upPlat" value="telegram" checked> Telegram</label>
+      <label><input type="checkbox" class="upPlat" value="instagram"> Instagram</label>
+      <label><input type="checkbox" class="upPlat" value="youtube"> YouTube (faqat video)</label>
+    </div>
+
+    <label class="f">4. Post nima haqida (AI matn yozishi uchun)</label>
+    <textarea id="upBrief" style="min-height:70px;font-family:inherit;font-size:14px"
+      placeholder="masalan: yangi filialimiz ochilishi, manzil va ish vaqti"></textarea>
+
+    <label class="f">Yoki matnni o'zingiz yozing (bo'sh qoldirsangiz AI yozadi)</label>
+    <textarea id="upCaption" style="min-height:70px;font-family:inherit;font-size:14px"
+      placeholder="bo'sh qoldiring — AI o'zi yozadi"></textarea>
+
+    <label class="f">5. Qachon joylansin (bo'sh = hozir)</label>
+    <input type="datetime-local" id="upWhen">
+
+    <div class="actions">
+      <button class="b ok" id="upSubmit" onclick="submitUpload()">Tayyorlash</button>
+    </div>
+    <div class="hint">Post avval "Tasdiq kutyapti" ro'yxatiga tushadi — ko'rib chiqib tasdiqlaysiz,
+      shundan keyingina joylanadi.</div>
+    <div class="snote" id="note-upload"></div>
+  </div>
+</section>
 
 <main>
   <section class="ledger">
@@ -319,7 +360,9 @@ function renderDetail(p) {
 
     ${p.error ? `<div class="note err">${esc(p.error)}</div>` : ""}
 
-    ${p.media.length ? `<div class="preview"><img src="${p.media[0]}?v=${Date.now()}" alt="Post rasmi"></div>`
+    ${p.media.length ? (/\.(mp4|mov|webm|m4v)$/i.test(p.media[0])
+        ? `<div class="preview"><video controls style="width:100%;max-width:330px;border-radius:8px" src="${p.media[0]}"></video></div>`
+        : `<div class="preview"><img src="${p.media[0]}?v=${Date.now()}" alt="Post rasmi"></div>`)
       : p.needs_media ? `<div class="note">Rasm hali chizilmagan.
           ${p.kind==="reel"||p.kind==="short"
             ? "Video faylni <span class='mono'>media/</span> papkasiga qo'yib, terminalda <span class='mono'>python main.py attach "+p.id+" media/fayl.mp4</span> bajaring."
@@ -419,7 +462,8 @@ function esc(s) {
 
 /* ================= Sozlamalar sahifasi ================= */
 
-function toggleSettings() { showView(view === "posts" ? "settings" : "posts"); }
+function toggleSettings() { showView(view === "settings" ? "posts" : "settings"); }
+function toggleUpload()   { showView(view === "upload"   ? "posts" : "upload"); }
 
 function showView(v) {
   view = v;
@@ -427,11 +471,71 @@ function showView(v) {
   document.getElementById("strip").style.display = posts ? "" : "none";
   document.getElementById("cal").style.display = posts ? "" : "none";
   document.querySelector("main").style.display = posts ? "" : "none";
-  document.getElementById("settings").classList.toggle("on", !posts);
-  document.getElementById("settingsBtn").classList.toggle("on", !posts);
-  document.getElementById("settingsBtn").textContent = posts ? "⚙ Sozlamalar" : "← Postlarga qaytish";
+  document.getElementById("settings").classList.toggle("on", v === "settings");
+  document.getElementById("upload").classList.toggle("on", v === "upload");
+  document.getElementById("settingsBtn").classList.toggle("on", v === "settings");
+  document.getElementById("uploadBtn").classList.toggle("on", v === "upload");
+  document.getElementById("settingsBtn").textContent = v === "settings" ? "← Postlarga qaytish" : "⚙ Sozlamalar";
+  document.getElementById("uploadBtn").textContent = v === "upload" ? "← Postlarga qaytish" : "➕ O'z postim";
   renderBanner();
-  if (!posts) loadSettings();
+  if (v === "settings") loadSettings();
+}
+
+async function submitUpload() {
+  const btn = document.getElementById("upSubmit");
+  const note = ok => (m) => { const el = document.getElementById("note-upload");
+    el.className = "snote " + (ok ? "ok" : "err"); el.textContent = m; };
+  const info = note(true), err = note(false);
+
+  const mediaFile = document.getElementById("upMedia").files[0];
+  if (!mediaFile) return err("Avval rasm yoki video tanlang");
+  const platforms = [...document.querySelectorAll(".upPlat:checked")].map(el => el.value);
+  if (!platforms.length) return err("Kamida bitta tarmoq tanlang");
+
+  btn.disabled = true;
+  try {
+    info("⏳ Fayl yuklanyapti...");
+    const up = async f => {
+      const fd = new FormData(); fd.append("file", f);
+      const r = await fetch("/api/upload", { method:"POST", body: fd });
+      if (!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || r.statusText);
+      return r.json();
+    };
+    const media = await up(mediaFile);
+    let audio = null;
+    const audioFile = document.getElementById("upAudio").files[0];
+    if (audioFile && media.is_video) { info("⏳ Musiqa yuklanyapti..."); audio = await up(audioFile); }
+
+    info("⏳ Post tayyorlanyapti (AI matn yozyapti)...");
+    const r = await api("/api/posts/custom", "POST", {
+      media: media.name,
+      audio: audio ? audio.name : null,
+      platforms,
+      brief: document.getElementById("upBrief").value.trim(),
+      caption: document.getElementById("upCaption").value.trim() || null,
+      scheduled_at: document.getElementById("upWhen").value || null,
+    });
+    if (!r.ok) throw new Error(r.message || "xato");
+
+    const timer = setInterval(async () => {
+      await load();
+      const job = state.jobs.custom || "";
+      if (job.startsWith("done") || job.startsWith("error")) {
+        clearInterval(timer);
+        btn.disabled = false;
+        await api("/api/jobs/clear", "POST");
+        if (job.startsWith("error")) return err("Xato: " + job.slice(6));
+        info(`✓ ${job.slice(5)} ta post tayyor! "Tasdiq kutyapti" bo'limida ko'rib tasdiqlang.`);
+        document.getElementById("upMedia").value = "";
+        document.getElementById("upAudio").value = "";
+        document.getElementById("upBrief").value = "";
+        document.getElementById("upCaption").value = "";
+      }
+    }, 3000);
+  } catch (e) {
+    btn.disabled = false;
+    err("Xato: " + e.message);
+  }
 }
 
 async function loadSettings() {
@@ -440,8 +544,18 @@ async function loadSettings() {
 }
 
 const SFIELD = {
-  ANTHROPIC_API_KEY:  { label:"API kalit (sk-ant-...)", secret:true, hint:"console.anthropic.com dan olinadi" },
-  AI_MODEL:           { label:"Model" },
+  AI_PROVIDER:        { label:"Qaysi AI ishlatilsin", select:[
+                          ["auto","Avtomatik — birinchisi ishlaydi, xato bersa keyingisi"],
+                          ["claude","Faqat Claude"],["chatgpt","Faqat ChatGPT"],
+                          ["gemini","Faqat Gemini"],["grok","Faqat Grok"]] },
+  ANTHROPIC_API_KEY:  { label:"Claude API kalit (sk-ant-...)", secret:true, hint:"console.anthropic.com dan olinadi" },
+  AI_MODEL:           { label:"Claude modeli", hint:"masalan: claude-sonnet-5" },
+  OPENAI_API_KEY:     { label:"ChatGPT API kalit (sk-...)", secret:true, hint:"platform.openai.com dan olinadi" },
+  OPENAI_MODEL:       { label:"ChatGPT modeli", hint:"masalan: gpt-5" },
+  GEMINI_API_KEY:     { label:"Gemini API kalit", secret:true, hint:"aistudio.google.com/apikey dan olinadi" },
+  GEMINI_MODEL:       { label:"Gemini modeli", hint:"masalan: gemini-2.5-flash" },
+  GROK_API_KEY:       { label:"Grok API kalit (xai-...)", secret:true, hint:"console.x.ai dan olinadi" },
+  GROK_MODEL:         { label:"Grok modeli", hint:"masalan: grok-4" },
   TELEGRAM_BOT_TOKEN: { label:"Bot token", secret:true, hint:"@BotFather dan olinadi. Bot kanalga admin bo'lishi shart." },
   TELEGRAM_CHANNEL_ID:{ label:"Kanal", hint:"@kanalnomi yoki -100..." },
   ADMIN_CHAT_ID:      { label:"Sizning chat id'ingiz", hint:"@userinfobot ga yozib bilib oling" },
@@ -481,9 +595,16 @@ function renderSettings() {
 
   document.getElementById("settings").innerHTML = `
     <div class="scard" id="card-ai">
-      <h3>🤖 AI — Claude ${pill(setup.ai)}</h3>
-      <div class="desc">Post matnlarini yozadigan sun'iy intellekt. Bu kalit hamma narsa uchun kerak.</div>
+      <h3>🤖 AI ${pill(setup.ai)}</h3>
+      <div class="desc">Post matnlarini yozadigan sun'iy intellekt. Claude, ChatGPT, Gemini yoki Grok —
+        qaysinisining kalitini kiritsangiz o'sha ishlaydi. Bir nechtasini kiritsangiz, biri xato berganda
+        boshqasi o'zi ishga tushadi.
+        ${setup.ai_providers?.length ? `<br>Hozir ulangan: <b>${setup.ai_providers.join(", ")}</b>` : ""}</div>
+      ${sInput("AI_PROVIDER")}
       ${sInput("ANTHROPIC_API_KEY")}${sInput("AI_MODEL")}
+      ${sInput("OPENAI_API_KEY")}${sInput("OPENAI_MODEL")}
+      ${sInput("GEMINI_API_KEY")}${sInput("GEMINI_MODEL")}
+      ${sInput("GROK_API_KEY")}${sInput("GROK_MODEL")}
       <div class="actions">
         <button class="b ok" onclick="saveCard('card-ai')">Saqlash</button>
         <button class="b ghost" onclick="testCard('card-ai','ai')">Tekshirish</button>
@@ -515,8 +636,26 @@ function renderSettings() {
 
     <div class="scard" id="card-yt">
       <h3>▶️ YouTube ${pill(setup.youtube)}</h3>
-      <div class="desc">Google Cloud Console'dan OAuth client (Desktop app) yaratib,
-        <span class="mono">client_secret.json</span> faylining ichini quyiga qo'ying.</div>
+      <div class="desc">Bu bir martalik sozlash. Google shuni talab qiladi — 10 daqiqa vaqt oladi.</div>
+      <details style="margin-top:10px">
+        <summary style="cursor:pointer;font-weight:500">📖 Qadam-baqadam yo'riqnoma (bosing)</summary>
+        <ol style="margin:10px 0 0 18px;font-size:13px;line-height:1.7">
+          <li><a href="https://console.cloud.google.com" target="_blank">console.cloud.google.com</a> ga
+            YouTube kanalingiz kirgan Google akkaunt bilan kiring</li>
+          <li>Yuqorida <b>"Select a project" → "New project"</b> — istalgan nom bering, <b>Create</b></li>
+          <li>Chap menyu: <b>APIs &amp; Services → Library</b> — qidiruvga <b>YouTube Data API v3</b>
+            deb yozing, oching va <b>Enable</b> bosing</li>
+          <li><b>APIs &amp; Services → OAuth consent screen</b> — <b>External</b> tanlang,
+            nom/email to'ldiring. <b>Audience (Test users)</b> bo'limiga o'z emailingizni qo'shing</li>
+          <li><b>APIs &amp; Services → Credentials → + Create Credentials → OAuth client ID</b> —
+            turi: <b>Desktop app</b>, <b>Create</b></li>
+          <li>Chiqqan oynada <b>Download JSON</b> bosing — <span class="mono">client_secret...json</span>
+            fayl yuklanadi</li>
+          <li>O'sha faylni Bloknot (Notepad) bilan oching, <b>hammasini nusxalab</b> pastdagi katakka
+            qo'ying → <b>Faylni saqlash</b> → <b>Google orqali ulash</b> bosing.
+            Brauzerda Google oynasi ochiladi — akkauntingizni tanlab ruxsat berasiz. Tamom!</li>
+        </ol>
+      </details>
       <div class="ytstat">
         client_secret.json: ${yt.secret ? "<b>✓ yuklangan</b>" : "— yo'q"} ·
         Google ulanishi: ${yt.token ? "<b>✓ ulangan</b>" : "— yo'q"}

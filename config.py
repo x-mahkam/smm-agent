@@ -36,8 +36,18 @@ YOUTUBE_TOKEN_FILE = DATA_DIR / "youtube_token.json"
 # Panel orqali boshqariladigan kalitlar va ularning standart qiymatlari
 DEFAULTS = {
     # --- AI ---
+    # Bir nechta AI ulash mumkin: kaliti kiritilganlari ishlaydi.
+    # AI_PROVIDER: "auto" — birinchi ishlagani (claude -> chatgpt -> gemini -> grok),
+    # yoki aniq bittasi: "claude" | "chatgpt" | "gemini" | "grok".
+    "AI_PROVIDER": "auto",
     "ANTHROPIC_API_KEY": None,
     "AI_MODEL": "claude-sonnet-5",
+    "OPENAI_API_KEY": None,
+    "OPENAI_MODEL": "gpt-5",
+    "GEMINI_API_KEY": None,
+    "GEMINI_MODEL": "gemini-2.5-flash",
+    "GROK_API_KEY": None,
+    "GROK_MODEL": "grok-4",
     # --- Telegram ---
     "TELEGRAM_BOT_TOKEN": None,
     "TELEGRAM_CHANNEL_ID": None,   # @kanal yoki -100...

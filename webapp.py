@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -21,6 +21,7 @@ import brand
 import config
 import db
 import image_maker
+import media_tools
 import planner
 import publisher
 
@@ -95,7 +96,8 @@ def state():
 def _setup_status() -> dict:
     """Qaysi platformalar ulangani — panel banneri va sozlamalar sahifasi uchun."""
     return {
-        "ai": bool(config.ANTHROPIC_API_KEY),
+        "ai": bool(ai_writer.configured_providers()),
+        "ai_providers": ai_writer.configured_providers(),
         "telegram": bool(config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHANNEL_ID),
         "instagram": bool(config.IG_USER_ID and config.IG_ACCESS_TOKEN),
         "youtube": config.YOUTUBE_TOKEN_FILE.exists(),
@@ -182,7 +184,10 @@ def _channel_stats() -> dict:
 # ---------------------------------------------------------------- sozlamalar
 
 # Qiymati yashirin ko'rsatiladigan kalitlar
-SECRET_KEYS = {"ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "IG_ACCESS_TOKEN"}
+SECRET_KEYS = {
+    "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GROK_API_KEY",
+    "TELEGRAM_BOT_TOKEN", "IG_ACCESS_TOKEN",
+}
 # Panel orqali o'zgartirish mumkin bo'lgan kalitlar
 EDITABLE_KEYS = set(config.DEFAULTS) - {"YOUTUBE_CLIENT_SECRETS"}
 
@@ -260,11 +265,21 @@ def test_instagram():
 
 @app.post("/api/settings/test/ai")
 def test_ai():
-    try:
-        ai_writer.client().models.list(limit=1)
-        return {"ok": True, "message": f"Claude API ishlayapti · model: {config.AI_MODEL}"}
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "message": str(exc)}
+    """Kaliti kiritilgan har bir AI provayderni alohida tekshiradi."""
+    providers = ai_writer.configured_providers()
+    if not providers:
+        return {"ok": False, "message": "Hech qanday AI kaliti kiritilmagan"}
+
+    results = []
+    any_ok = False
+    for name in providers:
+        try:
+            ai_writer.ask_provider(name, "Faqat 'OK' deb javob ber.", max_tokens=1000)
+            results.append(f"✓ {name} ishlayapti")
+            any_ok = True
+        except Exception as exc:  # noqa: BLE001
+            results.append(f"✗ {name}: {str(exc)[:200]}")
+    return {"ok": any_ok, "message": " · ".join(results)}
 
 
 @app.post("/api/settings/youtube/secret")
@@ -310,6 +325,104 @@ def youtube_logout():
     config.YOUTUBE_TOKEN_FILE.unlink(missing_ok=True)
     _jobs.pop("youtube_auth", None)
     return {"ok": True, "message": "YouTube uzildi"}
+
+
+# ---------------------------------------------------------------- o'z postim
+
+class CustomPostBody(BaseModel):
+    media: str                      # /api/upload qaytargan fayl nomi
+    audio: str | None = None        # ixtiyoriy musiqa fayli
+    platforms: list[str]            # ["telegram", "instagram", "youtube"]
+    brief: str = ""                 # AI uchun: post nima haqida
+    caption: str | None = None      # o'zim yozgan matn (bo'lsa AI chaqirilmaydi)
+    scheduled_at: str | None = None # mahalliy vaqt "YYYY-MM-DDTHH:MM", bo'sh = hozir
+
+
+@app.post("/api/upload")
+async def upload(file: UploadFile = File(...)):  # noqa: B008  # FastAPI uslubi shunday
+    content = await file.read()
+    if len(content) > 512 * 1024 * 1024:
+        raise HTTPException(400, "Fayl juda katta (512 MB dan oshmasin)")
+    try:
+        path = media_tools.save_upload(file.filename, content)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "name": path.name, "url": f"/media/{path.name}",
+            "is_video": media_tools.is_video(path)}
+
+
+@app.post("/api/posts/custom")
+def custom_post(body: CustomPostBody, tasks: BackgroundTasks):
+    media_path = config.MEDIA_DIR / Path(body.media).name
+    if not media_path.exists():
+        raise HTTPException(400, "Media fayl topilmadi — avval yuklang")
+    platforms = [p for p in body.platforms if p in ("telegram", "instagram", "youtube")]
+    if not platforms:
+        raise HTTPException(400, "Kamida bitta platforma tanlang")
+    if not body.caption and not _setup_status()["ai"]:
+        raise HTTPException(400, "Matn yozilmagan va AI ulanmagan — birini qiling")
+
+    audio_path = None
+    if body.audio:
+        audio_path = config.MEDIA_DIR / Path(body.audio).name
+        if not audio_path.exists():
+            raise HTTPException(400, "Musiqa fayli topilmadi")
+
+    if body.scheduled_at:
+        local = datetime.fromisoformat(body.scheduled_at).replace(tzinfo=_tz())
+        when = local.astimezone(ZoneInfo("UTC")).isoformat()
+    else:
+        when = db.now_iso()
+
+    with _lock:
+        if _jobs.get("custom") == "running":
+            return {"ok": False, "message": "Oldingi post hali tayyorlanyapti"}
+        _jobs["custom"] = "running"
+    tasks.add_task(_run_custom_post, media_path, audio_path, platforms,
+                   body.brief.strip(), (body.caption or "").strip(), when)
+    return {"ok": True}
+
+
+def _run_custom_post(media_path: Path, audio_path: Path | None,
+                     platforms: list[str], brief: str, caption: str, when: str) -> None:
+    try:
+        is_video = media_tools.is_video(media_path)
+        if audio_path and is_video:
+            media_path = media_tools.add_music(media_path, audio_path)
+
+        # video har platformada o'z turi bilan ketadi
+        kinds = {"telegram": "video" if is_video else "photo",
+                 "instagram": "reel" if is_video else "photo",
+                 "youtube": "video"}
+        ids = []
+        for platform in platforms:
+            if platform == "youtube" and not is_video:
+                continue  # YouTube'ga rasm joylab bo'lmaydi
+            if caption:
+                text, hashtags, topic = caption, None, caption.split("\n")[0][:50]
+            else:
+                ai = ai_writer.caption_for_upload(brief, platform, is_video)
+                text = (ai.get("caption") or brief or "").strip()
+                hashtags = (ai.get("hashtags") or "").strip() or None
+                topic = ai.get("topic") or brief[:50]
+            post_id = db.add_post(
+                platform=platform,
+                kind=kinds[platform],
+                caption=text,
+                scheduled_at=when,
+                topic=topic,
+                hashtags=hashtags if platform == "instagram" else None,
+                media_paths=[str(media_path)],
+            )
+            db.update(post_id, status="pending")
+            ids.append(post_id)
+        if not ids:
+            _jobs["custom"] = "error:Tanlangan platformalarga bu fayl mos kelmadi"
+        else:
+            _jobs["custom"] = f"done:{len(ids)}"
+    except Exception as exc:  # noqa: BLE001
+        log.exception("O'z postini tayyorlashda xato")
+        _jobs["custom"] = f"error:{exc}"
 
 
 # ---------------------------------------------------------------- amallar
