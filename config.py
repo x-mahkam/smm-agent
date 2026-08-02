@@ -6,16 +6,27 @@ majburiy emas — hamma kalitni panel ichida kiritish mumkin.
 """
 
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent
+# PyInstaller bilan yig'ilgan .exe ichida ishlaganda:
+#   - baza, media, kalitlar .exe yonidagi papkada turadi (BASE_DIR)
+#   - static/templates fayllar dastur ichidan o'qiladi (RESOURCE_DIR)
+FROZEN = getattr(sys, "frozen", False)
+if FROZEN:
+    BASE_DIR = Path(sys.executable).resolve().parent
+    RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", BASE_DIR))
+else:
+    BASE_DIR = Path(__file__).resolve().parent
+    RESOURCE_DIR = BASE_DIR
+
 load_dotenv(BASE_DIR / ".env")
 
 DATA_DIR = BASE_DIR / "data"
 MEDIA_DIR = BASE_DIR / "media"
-TEMPLATE_DIR = BASE_DIR / "templates"
+TEMPLATE_DIR = RESOURCE_DIR / "templates"
 for _d in (DATA_DIR, MEDIA_DIR):
     _d.mkdir(exist_ok=True)
 
