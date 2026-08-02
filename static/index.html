@@ -1,1 +1,366 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMM agent · boshqaruv</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:#F2EDE1; --card:#FBF8F1; --pine:#12302A; --ink:#16211C;
+    --muted:#6B7A70; --amber:#E0A32E; --rule:#DDD5C2; --red:#A6402A; --green:#2F6F4F;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:var(--paper); color:var(--ink);
+    font-family:"Inter",system-ui,sans-serif; font-size:15px; line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono { font-family:"IBM Plex Mono",ui-monospace,monospace; }
+  button { font:inherit; cursor:pointer; border:none; background:none; color:inherit; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
 
+  /* ---------- shapka ---------- */
+  header {
+    background:var(--pine); color:var(--paper);
+    padding:18px 28px; display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+  }
+  header h1 {
+    font-family:"Bricolage Grotesque",sans-serif; font-weight:700;
+    font-size:20px; letter-spacing:-0.02em;
+  }
+  header .sub { font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:#8FA79B; }
+  .spacer { flag:1; flex:1; }
+  .badge {
+    font-family:"IBM Plex Mono",monospace; font-size:11px; letter-spacing:.1em;
+    text-transform:uppercase; padding:5px 10px; border-radius:999px;
+    border:1px solid #3E5B52; color:#B7CCC2;
+  }
+  .badge.live { border-color:var(--amber); color:var(--amber); }
+  .btn-plan {
+    background:var(--amber); color:#2A1C00; font-weight:500;
+    padding:9px 18px; border-radius:8px;
+  }
+  .btn-plan:disabled { opacity:.5; cursor:default; }
+
+  /* ---------- statistika ---------- */
+  .strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); border-bottom:1px solid var(--rule); }
+  .stat { padding:20px 28px; border-right:1px solid var(--rule); }
+  .stat:last-child { border-right:none; }
+  .stat .k { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+  .stat .v {
+    font-family:"Bricolage Grotesque",sans-serif; font-weight:700;
+    font-size:34px; line-height:1.1; letter-spacing:-0.03em; margin-top:2px;
+  }
+  .stat .v small { font-size:14px; font-weight:500; color:var(--muted); letter-spacing:0; }
+
+  /* ---------- kalendar ---------- */
+  .cal { display:flex; gap:0; padding:0 28px; border-bottom:1px solid var(--rule); overflow-x:auto; }
+  .cal div {
+    flex:1; min-width:82px; padding:12px 4px 14px; text-align:center;
+    border-right:1px solid var(--rule);
+  }
+  .cal div:last-child { border-right:none; }
+  .cal .d { font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--muted); text-transform:uppercase; }
+  .cal .c { font-family:"Bricolage Grotesque",sans-serif; font-weight:700; font-size:22px; margin-top:2px; }
+  .cal .c.zero { color:var(--rule); }
+  .cal .p { font-family:"IBM Plex Mono",monospace; font-size:10px; color:var(--amber); letter-spacing:.06em; }
+
+  /* ---------- asosiy ---------- */
+  main { display:grid; grid-template-columns:minmax(340px,44%) 1fr; align-items:start; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+
+  .ledger { border-right:1px solid var(--rule); min-height:60vh; }
+  .tabs { display:flex; gap:0; border-bottom:1px solid var(--rule); }
+  .tabs button {
+    flex:1; padding:12px 6px; font-size:12px; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--muted); border-bottom:2px solid transparent;
+  }
+  .tabs button.on { color:var(--ink); border-bottom-color:var(--amber); }
+  .tabs .n { font-family:"IBM Plex Mono",monospace; }
+
+  .row {
+    display:grid; grid-template-columns:76px 1fr; gap:14px;
+    padding:14px 28px; border-bottom:1px solid var(--rule); cursor:pointer; width:100%; text-align:left;
+  }
+  .row:hover { background:var(--card); }
+  .row.on { background:var(--card); box-shadow:inset 3px 0 0 var(--amber); }
+  .row .t { font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--muted); padding-top:3px; }
+  .row .title { font-weight:500; }
+  .row .meta { font-size:12px; color:var(--muted); display:flex; gap:8px; align-items:center; margin-top:2px; }
+  .dot { width:7px; height:7px; border-radius:2px; display:inline-block; }
+  .empty { padding:48px 28px; color:var(--muted); text-align:center; }
+
+  /* ---------- tafsilot ---------- */
+  .detail { padding:24px 28px 60px; }
+  .detail h2 {
+    font-family:"Bricolage Grotesque",sans-serif; font-weight:700;
+    font-size:24px; letter-spacing:-0.02em;
+  }
+  .kv { font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--muted); margin-top:4px; }
+  .preview { margin:18px 0; }
+  .preview img { width:100%; max-width:330px; border-radius:8px; border:1px solid var(--rule); display:block; }
+  textarea, input[type=text], input[type=datetime-local] {
+    width:100%; font:inherit; color:var(--ink); background:var(--card);
+    border:1px solid var(--rule); border-radius:8px; padding:12px 14px; resize:vertical;
+  }
+  textarea { min-height:190px; line-height:1.6; }
+  label.f { display:block; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:18px 0 6px; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:22px; }
+  .b { padding:11px 18px; border-radius:8px; font-weight:500; border:1px solid transparent; }
+  .b.ok { background:var(--pine); color:var(--paper); }
+  .b.ghost { border-color:var(--rule); }
+  .b.danger { color:var(--red); border-color:#E3C8C0; }
+  .b:disabled { opacity:.45; cursor:default; }
+  .note { margin-top:16px; padding:12px 14px; border-left:3px solid var(--amber); background:var(--card); font-size:14px; }
+  .note.err { border-left-color:var(--red); }
+  .hint { font-size:13px; color:var(--muted); margin-top:6px; }
+  .placeholder { padding:80px 28px; text-align:center; color:var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1 id="brandName">SMM agent</h1>
+    <div class="sub">boshqaruv paneli</div>
+  </div>
+  <div class="spacer" style="flex:1"></div>
+  <span class="badge" id="modeBadge">—</span>
+  <button class="btn-plan" id="planBtn">Yangi reja tuzish</button>
+</header>
+
+<div class="strip" id="strip"></div>
+<div class="cal" id="cal"></div>
+
+<main>
+  <section class="ledger">
+    <div class="tabs" id="tabs"></div>
+    <div id="list"></div>
+  </section>
+  <section class="detail" id="detail">
+    <div class="placeholder">Chapdan post tanlang</div>
+  </section>
+</main>
+
+<script>
+const STATUS = {
+  draft:    { label:"Tayyorlanmoqda", color:"#B4AC97" },
+  pending:  { label:"Tasdiq kutyapti", color:"#E0A32E" },
+  approved: { label:"Navbatda",        color:"#2F6F4F" },
+  published:{ label:"Joylandi",        color:"#12302A" },
+  failed:   { label:"Xato",            color:"#A6402A" },
+  rejected: { label:"Rad etilgan",     color:"#C9C0AB" },
+};
+const TABS = [
+  { key:"inbox",     label:"Tasdiq kutyapti", match:s => s==="pending"||s==="draft" },
+  { key:"queue",     label:"Navbatda",        match:s => s==="approved" },
+  { key:"done",      label:"Tarix",           match:s => s==="published"||s==="rejected"||s==="failed" },
+];
+
+let state = null, tab = "inbox", selected = null, busy = false;
+
+async function api(path, method="GET", body) {
+  const res = await fetch(path, {
+    method,
+    headers: body ? { "Content-Type":"application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new Error((await res.json().catch(()=>({}))).detail || res.statusText);
+  return res.json();
+}
+
+async function load() {
+  state = await api("/api/state");
+  render();
+}
+
+function render() {
+  document.getElementById("brandName").textContent = state.brand.name + " · SMM";
+  const badge = document.getElementById("modeBadge");
+  badge.textContent = state.dry_run ? "sinov rejimi" : "jonli rejim";
+  badge.className = "badge" + (state.dry_run ? "" : " live");
+
+  renderStrip();
+  renderCal();
+  renderTabs();
+  renderList();
+  if (selected) renderDetail(state.posts.find(p => p.id === selected));
+}
+
+function renderStrip() {
+  const s = state.stats;
+  const pub = Object.values(s.published_30d).reduce((a,b)=>a+b,0);
+  const upc = Object.values(s.upcoming).reduce((a,b)=>a+b,0);
+  const members = s.channel.telegram_members;
+  const cells = [
+    ["Tasdiq kutyapti", s.waiting, ""],
+    ["Rejadagi postlar", upc, ""],
+    ["30 kunda joylangan", pub, ""],
+    ["Telegram obunachi", members ?? "—", ""],
+  ];
+  document.getElementById("strip").innerHTML = cells.map(([k,v]) =>
+    `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+}
+
+function renderCal() {
+  document.getElementById("cal").innerHTML = state.stats.calendar.map(d => `
+    <div>
+      <div class="d">${d.label}</div>
+      <div class="c ${d.count ? "" : "zero"}">${d.count}</div>
+      <div class="p">${d.platforms.map(p => p.slice(0,2).toUpperCase()).join(" ")}</div>
+    </div>`).join("");
+}
+
+function renderTabs() {
+  document.getElementById("tabs").innerHTML = TABS.map(t => {
+    const n = state.posts.filter(p => t.match(p.status)).length;
+    return `<button class="${t.key===tab?"on":""}" onclick="setTab('${t.key}')">
+      ${t.label} <span class="n">${n}</span></button>`;
+  }).join("");
+}
+
+function setTab(k) { tab = k; renderTabs(); renderList(); }
+
+function renderList() {
+  const t = TABS.find(x => x.key === tab);
+  const rows = state.posts.filter(p => t.match(p.status));
+  const el = document.getElementById("list");
+  if (!rows.length) {
+    el.innerHTML = `<div class="empty">Bu yerda hozircha bo'sh</div>`;
+    return;
+  }
+  el.innerHTML = rows.map(p => `
+    <button class="row ${p.id===selected?"on":""}" onclick="select(${p.id})">
+      <div class="t">${p.local_time}</div>
+      <div>
+        <div class="title">${esc(p.topic || p.caption.slice(0,60))}</div>
+        <div class="meta">
+          <span class="dot" style="background:${STATUS[p.status].color}"></span>
+          ${STATUS[p.status].label} · ${p.platform} · ${p.kind}
+          ${p.needs_media ? " · rasm yo'q" : ""}
+        </div>
+      </div>
+    </button>`).join("");
+}
+
+function select(id) {
+  selected = id;
+  renderList();
+  renderDetail(state.posts.find(p => p.id === id));
+}
+
+function renderDetail(p) {
+  if (!p) return;
+  const editable = ["draft","pending","approved","failed"].includes(p.status);
+  document.getElementById("detail").innerHTML = `
+    <h2>${esc(p.topic || "Post")}</h2>
+    <div class="kv">#${p.id} · ${p.platform} · ${p.kind} · ${STATUS[p.status].label}</div>
+
+    ${p.error ? `<div class="note err">${esc(p.error)}</div>` : ""}
+
+    ${p.media.length ? `<div class="preview"><img src="${p.media[0]}?v=${Date.now()}" alt="Post rasmi"></div>`
+      : p.needs_media ? `<div class="note">Rasm hali chizilmagan.
+          ${p.kind==="reel"||p.kind==="short"
+            ? "Video faylni <span class='mono'>media/</span> papkasiga qo'yib, terminalda <span class='mono'>python main.py attach "+p.id+" media/fayl.mp4</span> bajaring."
+            : "<button class='b ghost' style='margin-top:8px' onclick='renderImage("+p.id+")'>Rasmni chizish</button>"}
+        </div>` : ""}
+
+    <label class="f" for="cap">Post matni</label>
+    <textarea id="cap" ${editable?"":"readonly"}>${esc(p.caption)}</textarea>
+
+    ${p.platform==="instagram" ? `
+      <label class="f" for="tags">Hashtaglar</label>
+      <input type="text" id="tags" value="${esc(p.hashtags||"")}" ${editable?"":"readonly"}>` : ""}
+
+    <label class="f" for="when">Chop etish vaqti</label>
+    <input type="datetime-local" id="when" value="${p.local_input}" ${editable?"":"readonly"}>
+
+    ${editable ? `
+      <div class="actions">
+        <button class="b ok" onclick="approve(${p.id})">Saqlash va tasdiqlash</button>
+        <button class="b ghost" onclick="save(${p.id})">Faqat saqlash</button>
+        <button class="b ghost" onclick="publishNow(${p.id})">Hozir joylash</button>
+        <button class="b danger" onclick="reject(${p.id})">Rad etish</button>
+      </div>
+
+      <label class="f" for="instr">AI ga topshiriq berish</label>
+      <input type="text" id="instr" placeholder="masalan: qisqaroq qil, aniq raqam qo'sh">
+      <div class="actions">
+        <button class="b ghost" onclick="rewrite(${p.id})">Qayta yozdirish</button>
+      </div>
+      <div class="hint">AI matnni butunlay qayta yozadi va rasmni yangilaydi. 10-20 soniya oladi.</div>
+    ` : p.external_id ? `<div class="hint mono" style="margin-top:20px">tashqi id: ${esc(p.external_id)}</div>` : ""}
+  `;
+}
+
+function fields() {
+  const tags = document.getElementById("tags");
+  return {
+    caption: document.getElementById("cap").value,
+    hashtags: tags ? tags.value : undefined,
+    scheduled_at: document.getElementById("when").value,
+  };
+}
+
+async function guard(fn) {
+  if (busy) return;
+  busy = true;
+  try { await fn(); await load(); }
+  catch (e) { alert("Xato: " + e.message); }
+  finally { busy = false; }
+}
+
+const save        = id => guard(() => api(`/api/posts/${id}`, "PATCH", fields()));
+const reject      = id => guard(() => api(`/api/posts/${id}/reject`, "POST"));
+const renderImage = id => guard(() => api(`/api/posts/${id}/render`, "POST"));
+
+const approve = id => guard(async () => {
+  await api(`/api/posts/${id}`, "PATCH", fields());
+  await api(`/api/posts/${id}/approve`, "POST");
+});
+
+const publishNow = id => guard(async () => {
+  if (!confirm("Post hoziroq joylanadi. Davom etamizmi?")) return;
+  await api(`/api/posts/${id}`, "PATCH", fields());
+  await api(`/api/posts/${id}/publish-now`, "POST");
+});
+
+const rewrite = id => {
+  const instruction = document.getElementById("instr").value.trim();
+  if (!instruction) return alert("Nima o'zgartirishni yozing");
+  return guard(() => api(`/api/posts/${id}/rewrite`, "POST", { instruction }));
+};
+
+document.getElementById("planBtn").onclick = async () => {
+  const btn = document.getElementById("planBtn");
+  btn.disabled = true; btn.textContent = "Tuzilyapti...";
+  try {
+    await api("/api/plan", "POST");
+    const timer = setInterval(async () => {
+      await load();
+      const job = state.jobs.plan || "";
+      if (job.startsWith("done") || job.startsWith("error")) {
+        clearInterval(timer);
+        btn.disabled = false; btn.textContent = "Yangi reja tuzish";
+        if (job.startsWith("error")) alert("Reja tuzilmadi: " + job.slice(6));
+        await api("/api/jobs/clear", "POST");
+      }
+    }, 3000);
+  } catch (e) {
+    alert("Xato: " + e.message);
+    btn.disabled = false; btn.textContent = "Yangi reja tuzish";
+  }
+};
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+}
+
+load();
+setInterval(() => { if (!busy) load(); }, 30000);
+</script>
+</body>
+</html>
