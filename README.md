@@ -9,10 +9,22 @@ Sizdan kuniga 3-5 daqiqa ketadi.
 
 ---
 
+## 0. GitHub'ga joylash
+
+Repozitoriy tayyor — birinchi commit qilingan, `.env` va kalitlar `.gitignore` da.
+GitHub'da bo'sh repo yarating (README qo'shmang), keyin:
+
+```bash
+git remote add origin git@github.com:FOYDALANUVCHI/smm-agent.git
+git push -u origin main
+```
+
+Repo **private** bo'lgani ma'qul: `brand.py` da mahsulot strategiyangiz turadi.
+
 ## 1. O'rnatish
 
 ```bash
-git clone <sizning-repo> smm-agent && cd smm-agent
+git clone git@github.com:FOYDALANUVCHI/smm-agent.git && cd smm-agent
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 playwright install chromium          # rasm chizish uchun brauzer
