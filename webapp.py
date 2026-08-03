@@ -387,6 +387,8 @@ def _run_custom_post(media_path: Path, audio_path: Path | None,
                      platforms: list[str], brief: str, caption: str, when: str) -> None:
     try:
         is_video = media_tools.is_video(media_path)
+        if is_video:
+            media_path = media_tools.ensure_mp4(media_path)
         if audio_path and is_video:
             media_path = media_tools.add_music(media_path, audio_path)
 

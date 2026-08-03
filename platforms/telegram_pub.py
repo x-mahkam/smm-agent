@@ -1,11 +1,11 @@
 """Telegram Bot API. Eng oson platforma — bot kanalga admin bo'lsa kifoya."""
 
 import logging
-from pathlib import Path
 
 import requests
 
 import config
+import media_tools
 
 log = logging.getLogger(__name__)
 API = "https://api.telegram.org/bot{token}/{method}"
@@ -72,8 +72,9 @@ def publish(post: dict) -> str:
         log.info("[DRY_RUN] Telegram: %s", caption[:80])
         return "dry-run"
 
-    if media and Path(media[0]).suffix.lower() in {".mp4", ".mov"}:
-        result = send_video(chat_id, media[0], caption)
+    if media and media_tools.is_video(media[0]):
+        # Telegram faqat mp4 ni to'g'ri qabul qiladi — boshqa format bo'lsa aylantiramiz
+        result = send_video(chat_id, str(media_tools.ensure_mp4(media[0])), caption)
     elif media:
         result = send_photo(chat_id, media[0], caption)
     else:
