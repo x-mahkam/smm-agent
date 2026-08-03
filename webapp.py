@@ -274,7 +274,7 @@ def test_ai():
     any_ok = False
     for name in providers:
         try:
-            ai_writer.ask_provider(name, "Faqat 'OK' deb javob ber.", max_tokens=1000)
+            ai_writer.ask_provider(name, "Faqat 'OK' deb javob ber.", max_tokens=4000)
             results.append(f"✓ {name} ishlayapti")
             any_ok = True
         except Exception as exc:  # noqa: BLE001

@@ -46,14 +46,21 @@ def _ask_claude(prompt: str, max_tokens: int) -> str:
     return "".join(block.text for block in resp.content if block.type == "text")
 
 
-def _ask_openai_compat(base_url: str, api_key: str, model: str, prompt: str, max_tokens: int) -> str:
-    """ChatGPT, Gemini va Grok bir xil (OpenAI-uslub) API bilan ishlaydi."""
+def _ask_openai_compat(
+    base_url: str, api_key: str, model: str, prompt: str, max_tokens: int,
+    token_param: str = "max_tokens", _retried: bool = False,
+) -> str:
+    """ChatGPT, Gemini va Grok bir xil (OpenAI-uslub) API bilan ishlaydi.
+
+    Token limiti parametrining nomi provayderga qarab farq qiladi
+    (max_tokens / max_completion_tokens) — xato bersa ikkinchisi bilan qayta uriniladi.
+    """
     resp = _requests.post(
         f"{base_url}/chat/completions",
         headers={"Authorization": f"Bearer {api_key}"},
         json={
             "model": model,
-            "max_completion_tokens": max_tokens,
+            token_param: max_tokens,
             "messages": [
                 {"role": "system", "content": brand.system_prompt()},
                 {"role": "user", "content": prompt},
@@ -64,9 +71,19 @@ def _ask_openai_compat(base_url: str, api_key: str, model: str, prompt: str, max
     data = resp.json()
     if "error" in data:
         err = data["error"]
-        raise RuntimeError(err.get("message") if isinstance(err, dict) else str(err))
+        msg = err.get("message", "") if isinstance(err, dict) else str(err)
+        if not _retried and ("max_tokens" in msg or "max_completion_tokens" in msg):
+            other = "max_tokens" if token_param == "max_completion_tokens" else "max_completion_tokens"
+            return _ask_openai_compat(base_url, api_key, model, prompt, max_tokens,
+                                      token_param=other, _retried=True)
+        raise RuntimeError(msg or str(err))
     resp.raise_for_status()
-    return data["choices"][0]["message"]["content"]
+    content = data["choices"][0]["message"].get("content") or ""
+    if not content.strip():
+        raise RuntimeError(
+            f"{model} bo'sh javob qaytardi (javob uzunligi limiti yetmagan bo'lishi mumkin)"
+        )
+    return content
 
 
 # nom -> (kalit nomi, so'rovchi funksiya)
@@ -75,7 +92,8 @@ PROVIDERS = {
     "chatgpt": (
         "OPENAI_API_KEY",
         lambda p, m: _ask_openai_compat(
-            "https://api.openai.com/v1", config.OPENAI_API_KEY, config.OPENAI_MODEL, p, m
+            "https://api.openai.com/v1", config.OPENAI_API_KEY, config.OPENAI_MODEL, p, m,
+            token_param="max_completion_tokens",
         ),
     ),
     "gemini": (
@@ -129,21 +147,75 @@ def _ask(prompt: str, max_tokens: int = 4000) -> str:
     raise RuntimeError("Hech qaysi AI javob bermadi. " + " | ".join(errors))
 
 
-def ask_provider(name: str, prompt: str, max_tokens: int = 200) -> str:
+def ask_provider(name: str, prompt: str, max_tokens: int = 4000) -> str:
     """Bitta aniq provayderdan so'rash (sozlamalarda tekshirish uchun)."""
     return PROVIDERS[name][1](prompt, max_tokens)
 
 
+def _json_loads(text: str):
+    # strict=False — matn ichidagi oddiy enter belgilari xato hisoblanmaydi
+    return json.loads(text, strict=False)
+
+
+def _salvage_truncated_array(text: str):
+    """Javob oxiri kesilib qolgan bo'lsa, to'liq kelgan elementlarni qutqaradi."""
+    start = text.find("[")
+    if start == -1:
+        return None
+    depth = 0
+    in_str = False
+    esc = False
+    last_complete = None
+    for i in range(start, len(text)):
+        ch = text[i]
+        if esc:
+            esc = False
+            continue
+        if in_str:
+            if ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+            if depth == 1 and ch == "}":
+                last_complete = i
+            elif depth == 0:
+                return None  # massiv to'liq yopilgan — muammo boshqa joyda
+    if last_complete is None:
+        return None
+    try:
+        return _json_loads(text[start : last_complete + 1] + "]")
+    except json.JSONDecodeError:
+        return None
+
+
 def _parse_json(raw: str):
-    """Model ba'zan ```json bilan o'raydi — tozalaymiz."""
+    """Model ba'zan ```json bilan o'raydi, matn qo'shadi yoki javobi kesiladi — hammasiga chidaymiz."""
     cleaned = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
     try:
-        return json.loads(cleaned)
+        return _json_loads(cleaned)
     except json.JSONDecodeError:
-        match = re.search(r"[\[{].*[\]}]", cleaned, re.DOTALL)
-        if not match:
-            raise
-        return json.loads(match.group(0))
+        pass
+    match = re.search(r"[\[{].*[\]}]", cleaned, re.DOTALL)
+    if match:
+        try:
+            return _json_loads(match.group(0))
+        except json.JSONDecodeError:
+            pass
+    salvaged = _salvage_truncated_array(cleaned)
+    if salvaged is not None:
+        log.warning("AI javobi kesilgan edi — %d ta to'liq element qutqarildi", len(salvaged))
+        return salvaged
+    raise RuntimeError(
+        "AI javobi tushunarsiz formatda keldi. Yana bir bor urinib ko'ring. "
+        f"Javob boshlanishi: {cleaned[:150]!r}"
+    )
 
 
 PLAN_SCHEMA = """
@@ -195,7 +267,7 @@ Chop etish vaqtlarini auditoriya faol paytga qo'ying: ish kunlari 08:00-09:30 yo
 
 {PLAN_SCHEMA}"""
 
-    items = _parse_json(_ask(prompt, max_tokens=8000))
+    items = _parse_json(_ask(prompt, max_tokens=16000))
 
     # day_offset + time -> UTC ISO
     for item in items:
@@ -222,7 +294,7 @@ Mening izohim: {instruction}
 
 Javobni FAQAT JSON obyekt sifatida qaytaring:
 {{"caption": "...", "hashtags": "...", "image_spec": {{"headline": "...", "lines": [...], "footnote": "..."}}}}"""
-    return _parse_json(_ask(prompt, max_tokens=2000))
+    return _parse_json(_ask(prompt, max_tokens=6000))
 
 
 def caption_for_upload(brief: str, platform: str, is_video: bool) -> dict:
@@ -240,7 +312,7 @@ Qoidalar:
 - telegram: 300-700 belgi, samimiy ohang
 - instagram: 100-400 belgi + hashtaglar
 - youtube: sarlavha sifatida topic ishlatiladi, caption video tavsifi bo'ladi (200-600 belgi)"""
-    return _parse_json(_ask(prompt, max_tokens=1500))
+    return _parse_json(_ask(prompt, max_tokens=6000))
 
 
 def answer_faq(question: str) -> str:
@@ -251,4 +323,4 @@ def answer_faq(question: str) -> str:
 Qisqa (2-4 gap), samimiy javob bering. Agar savol ilovaning texnik nosozligi,
 to'lov, shaxsiy ma'lumot yoki siz aniq bilmagan narsa haqida bo'lsa — javob o'rniga
 faqat "ESKALATSIYA" so'zini qaytaring, boshqa hech narsa yozmang."""
-    return _ask(prompt, max_tokens=600).strip()
+    return _ask(prompt, max_tokens=2000).strip()
