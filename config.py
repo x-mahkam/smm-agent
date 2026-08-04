@@ -11,6 +11,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+# Panel sarlavhasida ko'rinadi — foydalanuvchi qaysi versiya ishlayotganini bilishi uchun
+APP_VERSION = "1.3"
+
 # PyInstaller bilan yig'ilgan .exe ichida ishlaganda:
 #   - baza, media, kalitlar .exe yonidagi papkada turadi (BASE_DIR)
 #   - static/templates fayllar dastur ichidan o'qiladi (RESOURCE_DIR)

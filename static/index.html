@@ -260,6 +260,8 @@ async function load() {
 
 function render() {
   document.getElementById("brandName").textContent = state.brand.name + " · SMM";
+  document.querySelector("header .sub").textContent =
+    "boshqaruv paneli · v" + (state.version || "eski");
   const badge = document.getElementById("modeBadge");
   badge.textContent = state.dry_run ? "sinov rejimi" : "jonli rejim";
   badge.className = "badge" + (state.dry_run ? "" : " live");

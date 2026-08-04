@@ -90,6 +90,7 @@ def state():
         "dry_run": config.DRY_RUN,
         "jobs": _jobs,
         "setup": _setup_status(),
+        "version": config.APP_VERSION,
     }
 
 
