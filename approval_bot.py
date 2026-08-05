@@ -53,6 +53,14 @@ def _build_media(post: dict) -> None:
     if post["media_paths"]:
         return
 
+    if post["kind"] == "appshot":
+        import app_shot
+
+        screen = (post.get("image_spec") or {}).get("screen")
+        path = app_shot.capture(screen)
+        db.update(post["id"], media_paths=[path])
+        return
+
     if post["kind"] in {"photo", "carousel"} and post.get("image_spec"):
         path = image_maker.render(post["image_spec"])
         db.update(post["id"], media_paths=[path])

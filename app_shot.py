@@ -112,10 +112,12 @@ def _login(page) -> None:
     phone.fill(digits)
     page.fill('input[type="password"]', secret)
 
+    # Diqqat: sahifada "Kirish" nomli IKKITA tugma bor — yuqoridagi bo'lim (tab)
+    # tugmasi va pastdagi asosiy yuborish tugmasi. Asosiysi DOM'da keyin turadi.
     for name in ("Kirish", "Login", "Войти"):
         btn = page.get_by_role("button", name=name)
         if btn.count():
-            btn.first.click()
+            btn.last.click()
             break
     else:
         raise RuntimeError("Kirish tugmasi topilmadi — ilova interfeysi o'zgargan bo'lishi mumkin")

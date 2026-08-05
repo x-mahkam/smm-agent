@@ -224,7 +224,8 @@ Javobni FAQAT JSON massiv sifatida qaytaring. Hech qanday kirish so'zi, izoh yok
 Har bir element:
 {
   "platform": "telegram" | "instagram" | "youtube",
-  "kind": "text" | "photo" | "carousel" | "reel" | "short",
+  "kind": "text" | "photo" | "carousel" | "reel" | "short" | "appshot",
+  "screen": "bosh" | "qarz" | "maqsad" | "hisobot" (faqat appshot uchun, aks holda null),
   "topic": "ichki nom, 3-5 so'z",
   "caption": "postning to'liq matni",
   "hashtags": "#tag1 #tag2 (instagram uchun 5-8 ta, telegram uchun bo'sh qoldiring)",
@@ -240,6 +241,10 @@ Har bir element:
 
 Qoidalar:
 - "text" va "photo" turlari image_spec talab qiladi (text uchun null bo'lishi mumkin).
+- "appshot" — ilovaning jonli skrinshoti bilan post: image_spec null, "screen" majburiy.
+  Ekranni mavzuga moslang: bosh = umumiy balans/kunlik xarajat yozish, qarz = qarz mavzusi,
+  maqsad = jamg'arma/orzular, hisobot = oy yakuni/tahlil. Caption'da skrinshotga ishora qiling
+  ("mana shunday ko'rinadi" kabi).
 - Telegram postlari 400-900 belgi, Instagram caption 150-500 belgi.
 - Bir kunda bitta platformaga bittadan ortiq post qo'ymang.
 - Postlar orasida mavzu takrorlanmasin.
@@ -253,6 +258,15 @@ def generate_plan(days: int = 7, per_week: dict | None = None) -> list[dict]:
     today = datetime.now(tz)
 
     counts = "\n".join(f"- {p}: {n} ta post" for p, n in per_week.items() if n)
+
+    # Demo akkaunt ulangan bo'lsa, AI jonli skrinshotli postlarni ham rejalashtiradi
+    appshot_note = ""
+    if config.APP_DEMO_LOGIN and config.APP_DEMO_PASSWORD:
+        appshot_note = (
+            "\nHaftada 1-2 ta telegram yoki instagram posti \"appshot\" turida bo'lsin — "
+            "ilova ichidan jonli skrinshot bilan. Mavzuga mos ekranni tanlang."
+        )
+
     prompt = f"""Keyingi {days} kun uchun kontent rejasi tuzing.
 Bugun: {today.strftime('%Y-%m-%d, %A')}.
 
@@ -261,7 +275,7 @@ Kerakli hajm:
 
 Mavzular bir-birini takrorlamasin va turli xil bo'lsin: hayotiy misol, sodda hisob,
 xatolar ustida ish, oilada pul haqida suhbat, mavsumiy mavzu (masalan maktabga tayyorgarlik,
-to'y xarajatlari, qish kommunali). Faqat 1 ta post to'g'ridan-to'g'ri ilova haqida bo'lsin.
+to'y xarajatlari, qish kommunali). Faqat 1 ta post to'g'ridan-to'g'ri ilova haqida bo'lsin.{appshot_note}
 
 Chop etish vaqtlarini auditoriya faol paytga qo'ying: ish kunlari 08:00-09:30 yoki 20:00-22:00.
 

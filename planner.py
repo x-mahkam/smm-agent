@@ -30,14 +30,20 @@ def generate_and_store(days: int = 7) -> int:
             log.info("%s uchun %s kuni limit to'ldi, o'tkazib yuborildi", platform, day)
             continue
 
+        kind = item.get("kind", "text")
+        image_spec = item.get("image_spec")
+        if kind == "appshot":
+            # qaysi ekran suratga olinishi image_spec ichida saqlanadi
+            image_spec = {"screen": item.get("screen") or "bosh"}
+
         db.add_post(
             platform=platform,
-            kind=item.get("kind", "text"),
+            kind=kind,
             caption=item["caption"].strip(),
             scheduled_at=item["scheduled_at"],
             topic=item.get("topic"),
             hashtags=item.get("hashtags") or None,
-            image_spec=item.get("image_spec"),
+            image_spec=image_spec,
         )
         added += 1
 

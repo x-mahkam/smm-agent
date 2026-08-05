@@ -124,7 +124,7 @@ def _serialize(post: dict, status: str) -> dict:
         "local_time": local.strftime("%d.%m %H:%M"),
         "local_input": local.strftime("%Y-%m-%dT%H:%M"),
         "day": local.strftime("%Y-%m-%d"),
-        "needs_media": post["kind"] in {"photo", "carousel", "reel", "short"}
+        "needs_media": post["kind"] in {"photo", "carousel", "reel", "short", "appshot"}
         and not post["media_paths"],
     }
 
@@ -534,10 +534,17 @@ def rewrite(post_id: int, body: RewriteBody):
 @app.post("/api/posts/{post_id}/render")
 def render_image(post_id: int):
     post = _require(post_id)
-    if not post.get("image_spec"):
-        raise HTTPException(400, "Bu postda image_spec yo'q")
     try:
-        path = image_maker.render(post["image_spec"])
+        if post["kind"] == "appshot":
+            import app_shot
+
+            path = app_shot.capture((post.get("image_spec") or {}).get("screen"))
+        elif post.get("image_spec"):
+            path = image_maker.render(post["image_spec"])
+        else:
+            raise HTTPException(400, "Bu postda image_spec yo'q")
+    except HTTPException:
+        raise
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(500, f"Rasm chizilmadi: {exc}") from exc
     db.update(post_id, media_paths=[path])

@@ -377,10 +377,11 @@ function renderDetail(p) {
     ${p.media.length ? (/\.(mp4|mov|webm|m4v)$/i.test(p.media[0])
         ? `<div class="preview"><video controls style="width:100%;max-width:330px;border-radius:8px" src="${p.media[0]}"></video></div>`
         : `<div class="preview"><img src="${p.media[0]}?v=${Date.now()}" alt="Post rasmi"></div>`)
-      : p.needs_media ? `<div class="note">Rasm hali chizilmagan.
+      : p.needs_media ? `<div class="note">Rasm hali tayyor emas.
           ${p.kind==="reel"||p.kind==="short"
             ? "Video faylni <span class='mono'>media/</span> papkasiga qo'yib, terminalda <span class='mono'>python main.py attach "+p.id+" media/fayl.mp4</span> bajaring."
-            : "<button class='b ghost' style='margin-top:8px' onclick='renderImage("+p.id+")'>Rasmni chizish</button>"}
+            : "<button class='b ghost' style='margin-top:8px' onclick='renderImage("+p.id+")'>"
+              + (p.kind==="appshot" ? "📸 Ilovadan skrinshot olish" : "Rasmni chizish") + "</button>"}
         </div>` : ""}
 
     <label class="f" for="cap">Post matni</label>
