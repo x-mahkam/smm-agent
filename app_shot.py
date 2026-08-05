@@ -123,18 +123,44 @@ def _login(page) -> None:
     else:
         raise RuntimeError("Kirish tugmasi topilmadi — ilova interfeysi o'zgargan bo'lishi mumkin")
 
+    # Bosish o'tdimi? Tugma "Kuting..." holatiga o'tishi kerak. O'tmagan bo'lsa
+    # (ba'zan birinchi bosish animatsiya ustiga tushadi) yana bir marta bosamiz.
+    page.wait_for_timeout(1_500)
+    body_now = _page_text(page)
+    if "Kuting" not in body_now and "wait" not in body_now.lower() and not page.locator("#tour-nav-bosh").count():
+        import contextlib
+
+        with contextlib.suppress(Exception):
+            page.get_by_role("button", name="Kirish", exact=True).last.click(timeout=2_000)
+
     # Kirishni kutamiz. Birinchi kirishda PIN o'rnatish oynasi butun ekranni
     # egallab, pastki menyu umuman chizilmaydi — shuning uchun kutish davomida
     # chiqqan oynalarni yopib boramiz.
-    for _ in range(45):
+    for _ in range(60):
         if page.locator("#tour-nav-bosh").count():
             return
         _dismiss_overlays(page)
         page.wait_for_timeout(1_000)
+
+    # Muvaffaqiyatsiz — tashxis uchun ekranni saqlab, nima ko'rinayotganini aytamiz
+    snippet = ""
+    try:
+        page.screenshot(path=str(config.MEDIA_DIR / "appshot-xato.png"))
+        snippet = _page_text(page)[:200]
+    except Exception:  # noqa: BLE001
+        pass
     raise RuntimeError(
-        "Login o'tmadi — telefon raqam va parolni tekshiring "
-        "(raqam ilovada ro'yxatdan o'tgan bo'lishi kerak)"
+        "Login o'tmadi. O'sha paytda ekranda: «" + snippet + "». "
+        "Ekran rasmi: brauzerda http://127.0.0.1:8000/media/appshot-xato.png deb oching "
+        "va shu rasmni yuboring"
     )
+
+
+def _page_text(page) -> str:
+    try:
+        return " | ".join(s.strip() for s in page.inner_text("body").split("\n") if s.strip())
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _dismiss_overlays(page) -> None:
