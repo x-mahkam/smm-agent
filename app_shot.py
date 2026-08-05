@@ -112,32 +112,38 @@ def _login(page) -> None:
     phone.fill(digits)
     page.fill('input[type="password"]', secret)
 
-    # Diqqat: sahifada "Kirish" nomli IKKITA tugma bor — yuqoridagi bo'lim (tab)
-    # tugmasi va pastdagi asosiy yuborish tugmasi. Asosiysi DOM'da keyin turadi.
+    # Diqqat: sahifada "kirish" so'zli BIR NECHTA tugma bor — bo'lim (tab) tugmasi,
+    # asosiy yuborish tugmasi va "Google bilan kirish". exact=True bo'lmasa
+    # "Google bilan kirish" ham mos keladi va noto'g'ri tugma bosiladi!
     for name in ("Kirish", "Login", "Войти"):
-        btn = page.get_by_role("button", name=name)
+        btn = page.get_by_role("button", name=name, exact=True)
         if btn.count():
-            btn.last.click()
+            btn.last.click()  # tab emas, pastdagi asosiy tugma (DOM'da keyin turadi)
             break
     else:
         raise RuntimeError("Kirish tugmasi topilmadi — ilova interfeysi o'zgargan bo'lishi mumkin")
 
-    try:
-        page.wait_for_selector("#tour-nav-bosh", timeout=40_000)
-    except Exception as exc:
-        raise RuntimeError(
-            "Login o'tmadi — telefon raqam va parolni tekshiring "
-            "(raqam ilovada ro'yxatdan o'tgan bo'lishi kerak)"
-        ) from exc
+    # Kirishni kutamiz. Birinchi kirishda PIN o'rnatish oynasi butun ekranni
+    # egallab, pastki menyu umuman chizilmaydi — shuning uchun kutish davomida
+    # chiqqan oynalarni yopib boramiz.
+    for _ in range(45):
+        if page.locator("#tour-nav-bosh").count():
+            return
+        _dismiss_overlays(page)
+        page.wait_for_timeout(1_000)
+    raise RuntimeError(
+        "Login o'tmadi — telefon raqam va parolni tekshiring "
+        "(raqam ilovada ro'yxatdan o'tgan bo'lishi kerak)"
+    )
 
 
 def _dismiss_overlays(page) -> None:
     """PIN taklifi, trial oynasi kabi ustki oynalarni yopadi."""
     for text in ("O'tkazib yuborish", "Keyinroq", "Yopish"):
         try:
-            btn = page.get_by_text(text, exact=True).first
-            if btn.is_visible(timeout=300):
-                btn.click()
+            loc = page.get_by_text(text, exact=True)
+            if loc.count():
+                loc.first.click(timeout=1_000)
                 page.wait_for_timeout(400)
-        except Exception:  # noqa: BLE001  # oyna yo'q — davom etamiz
+        except Exception:  # noqa: BLE001  # oyna yo'q yoki bosib bo'lmadi — davom etamiz
             pass
