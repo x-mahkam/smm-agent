@@ -183,6 +183,12 @@
 
     <label class="f">1. Rasm yoki video fayl</label>
     <input type="file" id="upMedia" accept="image/*,video/*">
+    <div class="hint" style="margin-top:8px">
+      yoki fayl o'rniga:
+      <button class="b ghost" style="padding:6px 12px" onclick="takeAppShot()">📸 Ilovadan skrinshot olish</button>
+      <span id="appShotInfo"></span>
+    </div>
+    <div id="appShotPrevUp"></div>
 
     <label class="f">2. Musiqa (ixtiyoriy, faqat video uchun)</label>
     <input type="file" id="upAudio" accept="audio/*">
@@ -483,6 +489,23 @@ function showView(v) {
   if (v === "settings") loadSettings();
 }
 
+let appShot = null;
+
+async function takeAppShot() {
+  const info = document.getElementById("appShotInfo");
+  info.textContent = "⏳ olinyapti (30-60 soniya)...";
+  try {
+    const r = await api("/api/appshot", "POST");
+    appShot = r.name;
+    info.textContent = "✓ tayyor";
+    document.getElementById("appShotPrevUp").innerHTML =
+      `<img src="${r.url}?v=${Date.now()}" style="max-width:160px;border-radius:8px;margin-top:8px;border:1px solid var(--rule)">`;
+  } catch (e) {
+    appShot = null;
+    info.textContent = "xato: " + e.message;
+  }
+}
+
 async function submitUpload() {
   const btn = document.getElementById("upSubmit");
   const note = ok => (m) => { const el = document.getElementById("note-upload");
@@ -490,20 +513,21 @@ async function submitUpload() {
   const info = note(true), err = note(false);
 
   const mediaFile = document.getElementById("upMedia").files[0];
-  if (!mediaFile) return err("Avval rasm yoki video tanlang");
+  if (!mediaFile && !appShot) return err("Rasm/video tanlang yoki ilovadan skrinshot oling");
   const platforms = [...document.querySelectorAll(".upPlat:checked")].map(el => el.value);
   if (!platforms.length) return err("Kamida bitta tarmoq tanlang");
 
   btn.disabled = true;
   try {
-    info("⏳ Fayl yuklanyapti...");
     const up = async f => {
       const fd = new FormData(); fd.append("file", f);
       const r = await fetch("/api/upload", { method:"POST", body: fd });
       if (!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || r.statusText);
       return r.json();
     };
-    const media = await up(mediaFile);
+    let media;
+    if (mediaFile) { info("⏳ Fayl yuklanyapti..."); media = await up(mediaFile); }
+    else media = { name: appShot, is_video: false };
     let audio = null;
     const audioFile = document.getElementById("upAudio").files[0];
     if (audioFile && media.is_video) { info("⏳ Musiqa yuklanyapti..."); audio = await up(audioFile); }
@@ -528,6 +552,9 @@ async function submitUpload() {
         await api("/api/jobs/clear", "POST");
         if (job.startsWith("error")) return err("Xato: " + job.slice(6));
         info(`✓ ${job.slice(5)} ta post tayyor! "Tasdiq kutyapti" bo'limida ko'rib tasdiqlang.`);
+        appShot = null;
+        document.getElementById("appShotInfo").textContent = "";
+        document.getElementById("appShotPrevUp").innerHTML = "";
         document.getElementById("upMedia").value = "";
         document.getElementById("upAudio").value = "";
         document.getElementById("upBrief").value = "";
@@ -565,6 +592,11 @@ const SFIELD = {
   IG_USER_ID:         { label:"Instagram user id" },
   IG_ACCESS_TOKEN:    { label:"Access token", secret:true, hint:"Meta developer app orqali, long-lived token" },
   MEDIA_BASE_URL:     { label:"Media papkaning internet manzili", hint:"Instagram rasmni faqat ochiq URL orqali oladi" },
+  APP_WEB_URL:        { label:"Ilova web manzili", hint:"masalan https://oila-hisobchi.web.app" },
+  APP_DEMO_LOGIN:     { label:"Demo akkaunt login/email" },
+  APP_DEMO_PASSWORD:  { label:"Demo akkaunt paroli", secret:true },
+  APP_SHOT_PATH:      { label:"Suratga olinadigan sahifa (ixtiyoriy)", hint:"masalan /stats — bo'sh bo'lsa bosh sahifa" },
+  APP_SHOT_WAIT:      { label:"Yuklanishni kutish (soniya)", hint:"sahifa sekin ochilsa kattaroq qiymat yozing" },
   YOUTUBE_PRIVACY:    { label:"Video maxfiyligi", select:["public","unlisted","private"] },
   YOUTUBE_CATEGORY_ID:{ label:"Kategoriya (22 = People & Blogs)" },
   DRY_RUN:            { label:"Ish rejimi", select:[["true","Sinov — hech narsa joylanmaydi"],["false","Jonli — postlar haqiqatan joylanadi"]] },
@@ -674,6 +706,21 @@ function renderSettings() {
       <div class="snote" id="note-card-yt"></div>
     </div>
 
+    <div class="scard" id="card-app">
+      <h3>📱 Ilova skrinshoti</h3>
+      <div class="desc">Postlar uchun rasmni ilovangizning web versiyasidan jonli skrinshot
+        qilib oladi. ⚠️ Demo (sinov) akkaunt ishlating — haqiqiy akkaunt bersangiz shaxsiy
+        raqamlaringiz postlarga chiqib ketadi.</div>
+      ${sInput("APP_WEB_URL")}${sInput("APP_DEMO_LOGIN")}${sInput("APP_DEMO_PASSWORD")}
+      ${sInput("APP_SHOT_PATH")}${sInput("APP_SHOT_WAIT")}
+      <div class="actions">
+        <button class="b ok" onclick="saveCard('card-app')">Saqlash</button>
+        <button class="b ghost" onclick="testAppShot()">📸 Skrinshot sinash</button>
+      </div>
+      <div id="appshotPrev"></div>
+      <div class="snote" id="note-card-app"></div>
+    </div>
+
     <div class="scard" id="card-mode">
       <h3>⚙️ Ish rejimi</h3>
       <div class="desc">Avval sinov rejimida tekshiring — hech narsa joylanmaydi. Keyin jonli rejimga o'ting.</div>
@@ -742,6 +789,16 @@ async function ytAuth() {
       }
     }, 3000);
   } catch (e) { snote("card-yt", false, "Xato: " + e.message); }
+}
+
+async function testAppShot() {
+  snote("card-app", true, "⏳ Skrinshot olinyapti (30-60 soniya, birinchi safar uzoqroq)...");
+  try {
+    const r = await api("/api/appshot", "POST");
+    document.getElementById("appshotPrev").innerHTML =
+      `<img src="${r.url}?v=${Date.now()}" style="max-width:230px;border-radius:8px;margin-top:12px;border:1px solid var(--rule)">`;
+    snote("card-app", true, "✓ Skrinshot tayyor — postlarda shunday ko'rinadi");
+  } catch (e) { snote("card-app", false, "Xato: " + e.message); }
 }
 
 async function ytLogout() {

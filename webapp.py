@@ -187,7 +187,7 @@ def _channel_stats() -> dict:
 # Qiymati yashirin ko'rsatiladigan kalitlar
 SECRET_KEYS = {
     "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GROK_API_KEY",
-    "TELEGRAM_BOT_TOKEN", "IG_ACCESS_TOKEN",
+    "TELEGRAM_BOT_TOKEN", "IG_ACCESS_TOKEN", "APP_DEMO_PASSWORD",
 }
 # Panel orqali o'zgartirish mumkin bo'lgan kalitlar
 EDITABLE_KEYS = set(config.DEFAULTS) - {"YOUTUBE_CLIENT_SECRETS"}
@@ -326,6 +326,20 @@ def youtube_logout():
     config.YOUTUBE_TOKEN_FILE.unlink(missing_ok=True)
     _jobs.pop("youtube_auth", None)
     return {"ok": True, "message": "YouTube uzildi"}
+
+
+@app.post("/api/appshot")
+def appshot():
+    """Ilova web versiyasidan skrinshot olib, media sifatida qaytaradi."""
+    import app_shot
+
+    try:
+        path = app_shot.capture()
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Ilova skrinshotida xato")
+        raise HTTPException(500, f"Skrinshot olinmadi: {exc}") from exc
+    name = Path(path).name
+    return {"ok": True, "name": name, "url": f"/media/{name}"}
 
 
 # ---------------------------------------------------------------- o'z postim
