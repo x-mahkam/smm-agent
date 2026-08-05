@@ -12,7 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 # Panel sarlavhasida ko'rinadi — foydalanuvchi qaysi versiya ishlayotganini bilishi uchun
-APP_VERSION = "1.6"
+APP_VERSION = "1.7"
 
 # Rasm chizish brauzeri dastur papkasidan TASHQARIDA, doimiy joyda tursin:
 # yangi versiya yuklab olinganda qayta o'rnatish kerak bo'lmaydi.
@@ -104,8 +104,8 @@ DEFAULTS = {
     "APP_WEB_URL": "https://oila-hisobchi.web.app",
     "APP_DEMO_LOGIN": None,
     "APP_DEMO_PASSWORD": None,
-    "APP_SHOT_PATH": "",   # qaysi sahifa suratga olinsin, masalan /stats. Bo'sh = bosh sahifa
-    "APP_SHOT_WAIT": "6",  # sahifa yuklanishini necha soniya kutish
+    "APP_SHOT_SCREEN": "bosh",  # bosh | qarz | maqsad | hisobot
+    "APP_SHOT_WAIT": "3",       # ekran ochilgach necha soniya kutish
     # --- YouTube ---
     "YOUTUBE_CLIENT_SECRETS": "client_secret.json",
     "YOUTUBE_CATEGORY_ID": "22",   # 22 = People & Blogs

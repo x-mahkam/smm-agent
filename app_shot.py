@@ -1,11 +1,12 @@
-"""Ilovaning web versiyasidan post uchun jonli skrinshot olish.
+"""Oila Hisobchi web ilovasidan post uchun jonli skrinshot olish.
 
-Dastur ilova sahifasini telefon o'lchamidagi brauzerda ochadi, login so'ralsa
-demo akkaunt bilan o'zi kiradi va suratga oladi. Kirish sessiyasi saqlanadi —
-har safar qaytadan login qilinmaydi.
+Ilova sahifalari URL orqali ochilmaydi (hammasi bitta manzilda) — dastur
+telefon raqam bilan kiradi va pastki menyu tugmalarini bosib kerakli
+ekranga o'tadi, keyin suratga oladi.
 """
 
 import logging
+import re
 import uuid
 
 import config
@@ -17,9 +18,35 @@ log = logging.getLogger(__name__)
 VIEWPORT = {"width": 432, "height": 540}
 SCALE = 2.5
 
+# Ekran nomi -> pastki menyudagi tugma (None = kirgandan keyingi bosh sahifa)
+SCREENS = {
+    "bosh": {"label": "Bosh sahifa", "nav": None},
+    "qarz": {"label": "Qarzlar", "nav": "#tour-nav-qarz"},
+    "maqsad": {"label": "Maqsadlar", "nav": "#tour-nav-maqsad"},
+    "hisobot": {"label": "Hisobot", "nav": "#tour-nav-hisobot"},
+}
 
-def capture(path: str | None = None) -> str:
-    """Skrinshot oladi va PNG faylning lokal yo'lini qaytaradi."""
+# Onboarding, tur va til — skrinshotga xalaqit bermasligi uchun oldindan o'chiramiz
+INIT_SCRIPT = """
+localStorage.setItem('oilaV7Onb', '1');
+localStorage.setItem('oilaV7Tour', '1');
+localStorage.setItem('oilaV7_returning', '1');
+localStorage.setItem('i18nextLng', 'uz');
+localStorage.setItem('oilaV7L', 'uz');
+localStorage.setItem('oilaV7_lg', 'uz');
+"""
+
+
+def capture(screen: str | None = None) -> str:
+    """Bitta ekranni suratga oladi, PNG yo'lini qaytaradi."""
+    screen = screen or config.APP_SHOT_SCREEN or "bosh"
+    if screen not in SCREENS:
+        screen = "bosh"
+    return capture_many([screen])[0][1]
+
+
+def capture_many(screens: list[str]) -> list[tuple[str, str]]:
+    """Bir kirishda bir nechta ekranni suratga oladi. [(ekran, png_yo'li), ...]"""
     from playwright.sync_api import sync_playwright
 
     import image_maker
@@ -27,63 +54,88 @@ def capture(path: str | None = None) -> str:
     url = (config.APP_WEB_URL or "").strip()
     if not url:
         raise RuntimeError("Ilova manzili kiritilmagan. Sozlamalar -> Ilova skrinshoti")
-    rel = (path if path is not None else (config.APP_SHOT_PATH or "")).strip()
-    target = url.rstrip("/") + ("/" + rel.lstrip("/") if rel else "")
-    wait_ms = int(float(config.APP_SHOT_WAIT or 6) * 1000)
-    state_file = config.DATA_DIR / "appshot_state.json"
-    out = config.MEDIA_DIR / f"appshot-{uuid.uuid4().hex[:10]}.png"
+    settle_ms = int(float(config.APP_SHOT_WAIT or 3) * 1000)
 
+    results: list[tuple[str, str]] = []
     with sync_playwright() as p:
         browser = image_maker._launch(p)
-        ctx_args: dict = {
-            "viewport": VIEWPORT,
-            "device_scale_factor": SCALE,
-            "is_mobile": True,
-            "has_touch": True,
-        }
-        if state_file.exists():
-            ctx_args["storage_state"] = str(state_file)
-        context = browser.new_context(**ctx_args)
+        context = browser.new_context(
+            viewport=VIEWPORT,
+            device_scale_factor=SCALE,
+            is_mobile=True,
+            has_touch=True,
+            locale="uz-UZ",
+            reduced_motion="reduce",
+        )
         try:
+            context.add_init_script(INIT_SCRIPT)
             page = context.new_page()
-            page.goto(target, wait_until="load", timeout=60_000)
-            page.wait_for_timeout(wait_ms)
-            _maybe_login(page, wait_ms)
-            context.storage_state(path=str(state_file))
-            page.screenshot(path=str(out))
+            page.goto(url, wait_until="load", timeout=60_000)
+            page.wait_for_timeout(2_500)  # boot splash
+
+            if not page.locator("#tour-nav-bosh").count():
+                _login(page)
+            _dismiss_overlays(page)
+
+            for screen in screens:
+                nav = SCREENS.get(screen, SCREENS["bosh"])["nav"]
+                if nav:
+                    page.click(nav)
+                else:
+                    page.click("#tour-nav-bosh")
+                page.wait_for_timeout(settle_ms)
+                _dismiss_overlays(page)
+                out = config.MEDIA_DIR / f"appshot-{screen}-{uuid.uuid4().hex[:8]}.png"
+                page.screenshot(path=str(out))
+                results.append((screen, str(out)))
         finally:
             context.close()
             browser.close()
-    return str(out)
+    return results
 
 
-def _maybe_login(page, wait_ms: int) -> None:
-    """Sahifada parol maydoni ko'rinsa — demo akkaunt bilan kiradi."""
-    pw_field = page.query_selector("input[type=password]")
-    if not pw_field or not pw_field.is_visible():
-        return
-
-    login = config.APP_DEMO_LOGIN
+def _login(page) -> None:
+    login = (config.APP_DEMO_LOGIN or "").strip()
     secret = config.APP_DEMO_PASSWORD
     if not (login and secret):
         raise RuntimeError(
-            "Sahifa login so'rayapti, lekin demo akkaunt kiritilmagan. "
-            "Sozlamalar -> Ilova skrinshoti bo'limida login/parolni yozing"
+            "Demo akkaunt kiritilmagan. Sozlamalar -> Ilova skrinshoti bo'limida "
+            "telefon raqam va parolni yozing"
         )
 
-    for sel in ("input[type=email]", "input[type=tel]", "input[type=text]"):
-        field = page.query_selector(sel)
-        if field and field.is_visible():
-            field.fill(login)
+    # Ilova telefonning oxirgi 9 raqami bilan kiradi
+    digits = re.sub(r"\D", "", login)[-9:]
+    if len(digits) < 9:
+        raise RuntimeError("Demo login telefon raqam bo'lishi kerak, masalan: 901234567")
+
+    phone = page.wait_for_selector('input[placeholder="90 123 45 67"]', timeout=30_000)
+    phone.fill(digits)
+    page.fill('input[type="password"]', secret)
+
+    for name in ("Kirish", "Login", "Войти"):
+        btn = page.get_by_role("button", name=name)
+        if btn.count():
+            btn.first.click()
             break
-    pw_field.fill(secret)
-
-    button = page.query_selector("button[type=submit]") or page.query_selector("form button")
-    if button and button.is_visible():
-        button.click()
     else:
-        pw_field.press("Enter")
-    page.wait_for_timeout(wait_ms)
+        raise RuntimeError("Kirish tugmasi topilmadi — ilova interfeysi o'zgargan bo'lishi mumkin")
 
-    if (still := page.query_selector("input[type=password]")) and still.is_visible():
-        raise RuntimeError("Login o'tmadi — demo login/parolni tekshiring")
+    try:
+        page.wait_for_selector("#tour-nav-bosh", timeout=40_000)
+    except Exception as exc:
+        raise RuntimeError(
+            "Login o'tmadi — telefon raqam va parolni tekshiring "
+            "(raqam ilovada ro'yxatdan o'tgan bo'lishi kerak)"
+        ) from exc
+
+
+def _dismiss_overlays(page) -> None:
+    """PIN taklifi, trial oynasi kabi ustki oynalarni yopadi."""
+    for text in ("O'tkazib yuborish", "Keyinroq", "Yopish"):
+        try:
+            btn = page.get_by_text(text, exact=True).first
+            if btn.is_visible(timeout=300):
+                btn.click()
+                page.wait_for_timeout(400)
+        except Exception:  # noqa: BLE001  # oyna yo'q — davom etamiz
+            pass

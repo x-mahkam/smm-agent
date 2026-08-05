@@ -329,18 +329,52 @@ def youtube_logout():
     return {"ok": True, "message": "YouTube uzildi"}
 
 
+class AppShotBody(BaseModel):
+    screen: str | None = None  # bosh | qarz | maqsad | hisobot
+
+
 @app.post("/api/appshot")
-def appshot():
-    """Ilova web versiyasidan skrinshot olib, media sifatida qaytaradi."""
+def appshot(body: AppShotBody | None = None):
+    """Ilova web versiyasidan bitta ekran skrinshotini oladi."""
     import app_shot
 
     try:
-        path = app_shot.capture()
+        path = app_shot.capture(body.screen if body else None)
     except Exception as exc:  # noqa: BLE001
         log.exception("Ilova skrinshotida xato")
         raise HTTPException(500, f"Skrinshot olinmadi: {exc}") from exc
     name = Path(path).name
     return {"ok": True, "name": name, "url": f"/media/{name}"}
+
+
+@app.post("/api/appshot/all")
+def appshot_all():
+    """Hamma ekranlarni bir kirishda suratga oladi — sinov va tanlash uchun."""
+    import app_shot
+
+    try:
+        shots = app_shot.capture_many(list(app_shot.SCREENS))
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Ilova skrinshotida xato")
+        raise HTTPException(500, f"Skrinshot olinmadi: {exc}") from exc
+    return {"ok": True, "shots": [
+        {"screen": s, "label": app_shot.SCREENS[s]["label"],
+         "name": Path(p).name, "url": f"/media/{Path(p).name}"}
+        for s, p in shots
+    ]}
+
+
+@app.post("/api/appdemo/seed")
+def appdemo_seed():
+    """Demo akkauntni namunaviy ma'lumotlar bilan to'ldiradi."""
+    import demo_seed
+
+    try:
+        message = demo_seed.seed()
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Demo to'ldirishda xato")
+        raise HTTPException(500, str(exc)) from exc
+    return {"ok": True, "message": message}
 
 
 # ---------------------------------------------------------------- o'z postim

@@ -185,6 +185,12 @@
     <input type="file" id="upMedia" accept="image/*,video/*">
     <div class="hint" style="margin-top:8px">
       yoki fayl o'rniga:
+      <select id="appShotScreen" style="width:auto;padding:6px 10px">
+        <option value="bosh">Bosh sahifa</option>
+        <option value="qarz">Qarzlar</option>
+        <option value="maqsad">Maqsadlar</option>
+        <option value="hisobot">Hisobot</option>
+      </select>
       <button class="b ghost" style="padding:6px 12px" onclick="takeAppShot()">📸 Ilovadan skrinshot olish</button>
       <span id="appShotInfo"></span>
     </div>
@@ -495,7 +501,7 @@ async function takeAppShot() {
   const info = document.getElementById("appShotInfo");
   info.textContent = "⏳ olinyapti (30-60 soniya)...";
   try {
-    const r = await api("/api/appshot", "POST");
+    const r = await api("/api/appshot", "POST", { screen: document.getElementById("appShotScreen").value });
     appShot = r.name;
     info.textContent = "✓ tayyor";
     document.getElementById("appShotPrevUp").innerHTML =
@@ -596,10 +602,12 @@ const SFIELD = {
   IG_ACCESS_TOKEN:    { label:"Access token", secret:true, hint:"Meta developer app orqali, long-lived token" },
   MEDIA_BASE_URL:     { label:"Media papkaning internet manzili", hint:"Instagram rasmni faqat ochiq URL orqali oladi" },
   APP_WEB_URL:        { label:"Ilova web manzili", hint:"masalan https://oila-hisobchi.web.app" },
-  APP_DEMO_LOGIN:     { label:"Demo akkaunt login/email" },
+  APP_DEMO_LOGIN:     { label:"Demo akkaunt telefon raqami", hint:"ilovada ro'yxatdan o'tgan raqam, masalan 901234567" },
   APP_DEMO_PASSWORD:  { label:"Demo akkaunt paroli", secret:true },
-  APP_SHOT_PATH:      { label:"Suratga olinadigan sahifa (ixtiyoriy)", hint:"masalan /stats — bo'sh bo'lsa bosh sahifa" },
-  APP_SHOT_WAIT:      { label:"Yuklanishni kutish (soniya)", hint:"sahifa sekin ochilsa kattaroq qiymat yozing" },
+  APP_SHOT_SCREEN:    { label:"Standart ekran", select:[
+                          ["bosh","Bosh sahifa"],["qarz","Qarzlar"],
+                          ["maqsad","Maqsadlar"],["hisobot","Hisobot"]] },
+  APP_SHOT_WAIT:      { label:"Ekran ochilgach kutish (soniya)", hint:"sahifa sekin ochilsa kattaroq qiymat yozing" },
   YOUTUBE_PRIVACY:    { label:"Video maxfiyligi", select:["public","unlisted","private"] },
   YOUTUBE_CATEGORY_ID:{ label:"Kategoriya (22 = People & Blogs)" },
   DRY_RUN:            { label:"Ish rejimi", select:[["true","Sinov — hech narsa joylanmaydi"],["false","Jonli — postlar haqiqatan joylanadi"]] },
@@ -715,12 +723,16 @@ function renderSettings() {
         qilib oladi. ⚠️ Demo (sinov) akkaunt ishlating — haqiqiy akkaunt bersangiz shaxsiy
         raqamlaringiz postlarga chiqib ketadi.</div>
       ${sInput("APP_WEB_URL")}${sInput("APP_DEMO_LOGIN")}${sInput("APP_DEMO_PASSWORD")}
-      ${sInput("APP_SHOT_PATH")}${sInput("APP_SHOT_WAIT")}
+      ${sInput("APP_SHOT_SCREEN")}${sInput("APP_SHOT_WAIT")}
       <div class="actions">
         <button class="b ok" onclick="saveCard('card-app')">Saqlash</button>
         <button class="b ghost" onclick="testAppShot()">📸 Skrinshot sinash</button>
+        <button class="b ghost" onclick="seedDemo()">🌱 Demo ma'lumot to'ldirish</button>
       </div>
-      <div id="appshotPrev"></div>
+      <div class="hint">"Demo ma'lumot to'ldirish" — demo akkauntga joriy oy uchun namunaviy
+        daromad/xarajatlar, limit va jamg'arma maqsadini o'zi kiritadi. Skrinshotlar to'liq
+        ko'rinishi uchun bir marta bosing (har oy yangilasa bo'ladi).</div>
+      <div id="appshotPrev" style="display:flex;gap:10px;flex-wrap:wrap"></div>
       <div class="snote" id="note-card-app"></div>
     </div>
 
@@ -795,12 +807,24 @@ async function ytAuth() {
 }
 
 async function testAppShot() {
-  snote("card-app", true, "⏳ Skrinshot olinyapti (30-60 soniya, birinchi safar uzoqroq)...");
+  snote("card-app", true, "⏳ Ilovaga kirib, 4 ta ekran suratga olinyapti (1-2 daqiqa)...");
   try {
-    const r = await api("/api/appshot", "POST");
-    document.getElementById("appshotPrev").innerHTML =
-      `<img src="${r.url}?v=${Date.now()}" style="max-width:230px;border-radius:8px;margin-top:12px;border:1px solid var(--rule)">`;
-    snote("card-app", true, "✓ Skrinshot tayyor — postlarda shunday ko'rinadi");
+    const r = await api("/api/appshot/all", "POST");
+    document.getElementById("appshotPrev").innerHTML = r.shots.map(s =>
+      `<div style="text-align:center;margin-top:12px">
+         <img src="${s.url}?v=${Date.now()}" style="max-width:150px;border-radius:8px;border:1px solid var(--rule)">
+         <div class="hint">${s.label}</div>
+       </div>`).join("");
+    snote("card-app", true, "✓ Hamma ekranlar tayyor — postlarda shunday ko'rinadi");
+  } catch (e) { snote("card-app", false, "Xato: " + e.message); }
+}
+
+async function seedDemo() {
+  if (!confirm("Demo akkauntga namunaviy ma'lumotlar kiritiladi. Davom etamizmi?")) return;
+  snote("card-app", true, "⏳ Demo akkaunt to'ldirilyapti (10-20 soniya)...");
+  try {
+    const r = await api("/api/appdemo/seed", "POST");
+    snote("card-app", true, "✓ " + r.message + ". Endi \"Skrinshot sinash\"ni bosing!");
   } catch (e) { snote("card-app", false, "Xato: " + e.message); }
 }
 
