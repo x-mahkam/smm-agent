@@ -65,7 +65,8 @@ class SecretFileBody(BaseModel):
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC_DIR / "index.html")
+    # no-cache: yangi versiyada brauzer eski sahifani ko'rsatib qolmasligi uchun
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 # ---------------------------------------------------------------- holat
