@@ -163,13 +163,24 @@ def _page_text(page) -> str:
         return ""
 
 
+# Tugma ekranga sig'magan bo'lsa ham bosiladi (PIN oynasining "O'tkazib yuborish"
+# tugmasi 4:5 oynada pastga sig'may qoladi — oddiy bosish unga yetmaydi)
+_DISMISS_JS = """(texts) => {
+  for (const t of texts) {
+    const btn = [...document.querySelectorAll('button')]
+      .find(b => b.textContent.trim() === t && !b.disabled);
+    if (btn) { btn.click(); return t; }
+  }
+  return null;
+}"""
+
+
 def _dismiss_overlays(page) -> None:
     """PIN taklifi, trial oynasi kabi ustki oynalarni yopadi."""
-    for text in ("O'tkazib yuborish", "Keyinroq", "Yopish"):
-        try:
-            loc = page.get_by_text(text, exact=True)
-            if loc.count():
-                loc.first.click(timeout=1_000)
-                page.wait_for_timeout(400)
-        except Exception:  # noqa: BLE001  # oyna yo'q yoki bosib bo'lmadi — davom etamiz
-            pass
+    import contextlib
+
+    with contextlib.suppress(Exception):
+        clicked = page.evaluate(_DISMISS_JS, ["O'tkazib yuborish", "Keyinroq", "Yopish", "Skip", "Пропустить"])
+        if clicked:
+            log.info("Ustki oyna yopildi: %s", clicked)
+            page.wait_for_timeout(500)
