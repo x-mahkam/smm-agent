@@ -72,7 +72,9 @@ def _get(key: str, token: str | None = None):
     if "error" in data:
         raise RuntimeError(f"Firestore o'qish ({key}): {data['error'].get('message')}")
     fields = data.get("fields", {})
-    return _fs_decode({"mapValue": {"fields": fields}})
+    doc = _fs_decode({"mapValue": {"fields": fields}})
+    # Hujjat konverti {v, t, _u, _o} — bizga faqat v (asl qiymat) kerak
+    return doc.get("v") if isinstance(doc, dict) else doc
 
 
 def _set(key: str, value, token: str, uid: str, oila_id: str | None) -> None:
