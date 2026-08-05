@@ -21,20 +21,43 @@ git push -u origin main
 
 Repo **private** bo'lgani ma'qul: `brand.py` da mahsulot strategiyangiz turadi.
 
-## 1. O'rnatish
+## 1. O'rnatish (kompyuteringizda)
+
+Talab: [Python 3.11+](https://www.python.org/downloads/) (Windows'da o'rnatishda
+**"Add Python to PATH"** katagini belgilang).
+
+**Windows:**
+1. Loyihani yuklab oling (Code → Download ZIP) va ochib qo'ying
+2. `install.bat` ni ikki marta bosing — hammasini o'zi o'rnatadi
+3. `start.bat` ni bosing — panel brauzerda o'zi ochiladi
+
+**Linux / macOS:**
 
 ```bash
 git clone git@github.com:FOYDALANUVCHI/smm-agent.git && cd smm-agent
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-playwright install chromium          # rasm chizish uchun brauzer
-cp .env.example .env                 # keyin .env ni to'ldiring
-python main.py init
+./install.sh
+./start.sh
 ```
 
-Python 3.11+ kerak (`zoneinfo` uchun).
+Panel **http://127.0.0.1:8000** da ochiladi. Faqat sizning kompyuteringizda
+ishlaydi, tashqaridan kirib bo'lmaydi.
 
-## 2. Kalitlarni olish
+## 2. Platformalarni ulash — panel ichida
+
+`.env` faylni to'ldirish **shart emas**. Paneldagi **⚙ Sozlamalar** tugmasini
+bosing — barcha kalitlar shu yerda kiritiladi va bazada saqlanadi:
+
+- **AI (Claude)** — API kalitni kiriting, "Tekshirish" bilan sinang
+- **Telegram** — bot token va kanalni kiriting, "Tekshirish" bot va obunachilarni ko'rsatadi
+- **Instagram** — user id va access token, "Tekshirish" akkauntni ko'rsatadi
+- **YouTube** — `client_secret.json` ichini qo'yib, "Google orqali ulash" tugmasini
+  bosasiz, brauzerda Google akkauntga ruxsat berasiz — tayyor
+- **Ish rejimi** — sinov/jonli rejim, vaqt mintaqasi
+
+Kiritilgan kalit darhol kuchga kiradi — qayta ishga tushirish kerak emas.
+(.env fayli ham ishlashda davom etadi: bazada topilmagan kalit .env dan o'qiladi.)
+
+## 2a. Kalitlarni qayerdan olish
 
 ### Telegram (10 daqiqa)
 1. [@BotFather](https://t.me/BotFather) ga `/newbot` yozing → `TELEGRAM_BOT_TOKEN`
@@ -58,8 +81,8 @@ Python 3.11+ kerak (`zoneinfo` uchun).
 ### YouTube (30 daqiqa)
 1. Google Cloud Console → yangi loyiha → YouTube Data API v3 ni yoqing
 2. OAuth client (Desktop app) yarating, `client_secret.json` ni yuklab oling
-3. Kompyuteringizda `python main.py youtube-auth` bajaring
-4. Hosil bo'lgan `data/youtube_token.json` ni serverga ko'chiring
+3. Panel → Sozlamalar → YouTube: fayl ichini qo'yib, "Google orqali ulash" bosing
+   (yoki terminalda `python main.py youtube-auth`)
 
 Kvota: kuniga 10 000 birlik, bitta yuklash 1600 → **kuniga taxminan 6 ta video**.
 
@@ -113,7 +136,7 @@ python main.py web
 
 ## 5. Ishga tushirish
 
-Avval sinov rejimida (`.env` da `DRY_RUN=true`):
+Avval sinov rejimida (Sozlamalar → Ish rejimi → "Sinov" — standart shu):
 
 ```bash
 python main.py plan       # haftalik reja tuzish
@@ -121,7 +144,7 @@ python main.py queue      # nima rejalashtirilganini ko'rish
 python main.py preview 1  # 1-postning rasmini chizib ko'rish
 ```
 
-Hammasi yoqsa `DRY_RUN=false` qilib, doimiy rejimga o'ting:
+Hammasi yoqsa Sozlamalarda "Jonli" rejimga o'tkazing va doimiy ishga tushiring:
 
 ```bash
 python main.py run
@@ -205,6 +228,7 @@ Instagram Reels, YouTube Shorts, Telegram.
 
 ## 10. Xavfsizlik
 
-- `.env` va `client_secret.json` hech qachon git'ga tushmasin (`.gitignore` da bor)
+- Kalitlar `data/smm.db` bazasida saqlanadi — `data/`, `.env` va `client_secret.json`
+  hech qachon git'ga tushmasin (`.gitignore` da bor)
 - Instagram tokeni 60 kunda tugaydi — yangilashni eslatib qo'ying
-- `DRY_RUN=true` bilan sinamasdan turib jonli rejimga o'tmang
+- Sinov rejimida sinamasdan turib jonli rejimga o'tmang

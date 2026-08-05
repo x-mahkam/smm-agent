@@ -9,7 +9,7 @@ PRODUCT = {
     "one_liner": "Oila byudjetini birgalikda yuritish uchun mobil ilova",
     "platforms": "Android va iOS",
     "price": "Asosiy funksiyalar bepul",
-    "link": "https://example.uz",  # <-- o'zingizniki bilan almashtiring
+    "link": "https://oila-hisobchi.web.app",
 }
 
 # Ilovaning haqiqiy imkoniyatlari. Faqat shu ro'yxatdagi narsani reklama qiling —
@@ -33,7 +33,9 @@ TONE = (
     "Sodda, samimiy, katta aka/opa maslahati kabi. Hurmat bilan 'siz'. "
     "Ko'tarinki reklama tili, kliшe iboralar va katta va'dalar YO'Q. "
     "Aybdorlik hissini uyg'otmaslik: 'siz noto'g'ri yashayapsiz' degan ohang mutlaqo mumkin emas. "
-    "Aniq raqam va hayotiy misol har doim umumiy nasihatdan ustun."
+    "Aniq raqam va hayotiy misol har doim umumiy nasihatdan ustun. "
+    "Matn jonli bo'lsin: qisqa xatboshilar, o'quvchiga bevosita murojaat, "
+    "o'rinli joyda savol bilan suhbatga chorlash."
 )
 
 # 80/20 qoidasi — obunachilarni yo'qotmaslik uchun eng muhim cheklov
@@ -48,7 +50,9 @@ RULES = [
     "Hech qachon aniq daromad va'da qilmang yoki investitsiya maslahatini bermang.",
     "Boshqa ilova yoki bankni yomonlamang.",
     "Statistika keltirsangiz, manbasiz taxminiy raqam yozmang — umumiy gapiring.",
-    "Emoji juda kam: bitta postda ko'pi bilan 2 ta, sarlavhada 0 ta.",
+    "Emojilardan jonli foydalaning: har postda 3-6 ta o'rinli emoji — xatboshi boshida, "
+    "ro'yxat belgilarida yoki urg'u uchun. Bir postda bir xil emoji takrorlanmasin, "
+    "ketma-ket 2 tadan ortiq emoji yozmang.",
     "Matn o'zbek tilida, lotin alifbosida. Rus va ingliz so'zlarini aralashtirmang.",
     "Har bir post bitta fikrni aytsin. Ikkita mavzuni bir postga tiqmang.",
 ]

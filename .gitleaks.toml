@@ -1,0 +1,10 @@
+# Secret scan sozlamasi.
+# demo_seed.py dagi Firebase web kaliti — ochiq mijoz kaliti (ilovaning o'zida
+# ham ochiq turadi), sir emas. Skaner uni noto'g'ri "sir" deb belgilamasligi uchun.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Firebase web API key — ochiq mijoz kaliti"
+paths = ['''demo_seed\.py''']

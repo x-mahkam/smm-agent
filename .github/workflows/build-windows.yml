@@ -1,0 +1,57 @@
+name: Windows dastur yasash
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - claude/platform-social-integration-m820wf
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Kutubxonalarni o'rnatish
+        run: |
+          pip install -r requirements.txt pyinstaller
+
+      - name: PyInstaller bilan yig'ish
+        run: >
+          pyinstaller --noconfirm --clean --name SMM-Agent
+          --add-data "static;static"
+          --add-data "templates;templates"
+          --collect-all playwright
+          --collect-all uvicorn
+          --collect-all apscheduler
+          --collect-data googleapiclient
+          --collect-data tzdata
+          --collect-all imageio_ffmpeg
+          --collect-all multipart
+          app_launcher.py
+
+      - name: ZIP qilish
+        shell: pwsh
+        run: Compress-Archive -Path dist/SMM-Agent -DestinationPath SMM-Agent-Windows.zip
+
+      - name: Release'ga chiqarish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view windows --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create windows --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "SMM Agent — Windows dasturi" \
+              --notes "ZIP faylni yuklab oling, oching va SMM-Agent papkasidagi SMM-Agent.exe ni ikki marta bosing. Hech qanday qo'shimcha dastur kerak emas."
+          gh release upload windows SMM-Agent-Windows.zip --repo "$GITHUB_REPOSITORY" --clobber

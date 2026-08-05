@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS posts (
     created_at    TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_posts_status ON posts(status, scheduled_at);
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 # status oqimi:
@@ -126,6 +130,49 @@ def count_scheduled(platform: str, day: str) -> int:
             (platform, day),
         ).fetchone()
     return row["c"]
+
+
+# --------------------------------------------------------------------------
+# Sozlamalar — panel orqali kiritilgan kalitlar shu jadvalda turadi.
+# .env fayli zaxira sifatida qoladi: bazada topilmasa .env dan o'qiladi.
+# --------------------------------------------------------------------------
+
+_settings_ready = False
+
+
+def _ensure_settings(conn: sqlite3.Connection) -> None:
+    global _settings_ready
+    if not _settings_ready:
+        conn.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        _settings_ready = True
+
+
+def get_setting(key: str) -> str | None:
+    with connect() as conn:
+        _ensure_settings(conn)
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def set_setting(key: str, value: str | None) -> None:
+    """Bo'sh qiymat kalitni o'chiradi — .env dagi qiymatga qaytiladi."""
+    with connect() as conn:
+        _ensure_settings(conn)
+        if value is None or value == "":
+            conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+        else:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )
+
+
+def all_settings() -> dict[str, str]:
+    with connect() as conn:
+        _ensure_settings(conn)
+        rows = conn.execute("SELECT key, value FROM settings").fetchall()
+    return {r["key"]: r["value"] for r in rows}
 
 
 def _row_to_dict(row: sqlite3.Row) -> dict:

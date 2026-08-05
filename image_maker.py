@@ -19,6 +19,31 @@ TEMPLATE = config.TEMPLATE_DIR / "post.html"
 WIDTH, HEIGHT = 1080, 1350  # Instagram 4:5
 
 
+def install_chromium() -> None:
+    """Rasm chizish brauzerini yuklab oladi (bor bo'lsa tez o'tib ketadi)."""
+    import sys
+
+    from playwright.__main__ import main as pw_main
+
+    old_argv = sys.argv
+    sys.argv = ["playwright", "install", "chromium"]
+    try:
+        pw_main()
+    except SystemExit:
+        pass
+    finally:
+        sys.argv = old_argv
+
+
+def _launch(p):
+    """Brauzer topilmasa (masalan dastur yangi papkaga ko'chirilgan) o'zi o'rnatib oladi."""
+    try:
+        return p.chromium.launch()
+    except Exception:  # noqa: BLE001
+        install_chromium()
+        return p.chromium.launch()
+
+
 def render(image_spec: dict, filename: str | None = None) -> str:
     """PNG yaratadi va lokal yo'lini qaytaradi."""
     from playwright.sync_api import sync_playwright
@@ -36,7 +61,7 @@ def render(image_spec: dict, filename: str | None = None) -> str:
     out = config.MEDIA_DIR / (filename or f"post_{uuid.uuid4().hex[:10]}.png")
 
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = _launch(p)
         page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
         page.add_init_script(f"window.__POST_DATA__ = {json.dumps(data, ensure_ascii=False)};")
         page.goto(TEMPLATE.as_uri())
