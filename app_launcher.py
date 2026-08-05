@@ -6,34 +6,24 @@ birinchi safar rasm chizish brauzeri yuklab olinadi, keyin panel ochiladi.
 
 import sys
 from multiprocessing import freeze_support
-from pathlib import Path
+
+import config  # noqa: F401  # PLAYWRIGHT_BROWSERS_PATH shu yerda doimiy papkaga o'rnatiladi
 
 
 def ensure_chromium() -> None:
-    """Rasm chizish uchun Chromium borligini tekshiradi, yo'q bo'lsa yuklab oladi."""
-    try:
-        from playwright.sync_api import sync_playwright
+    """Rasm chizish brauzerini tekshiradi/yuklaydi.
 
-        with sync_playwright() as p:
-            if Path(p.chromium.executable_path).exists():
-                return
-    except Exception:  # noqa: BLE001
-        pass
-
+    Brauzer foydalanuvchi papkasida (~/.smm-agent/browsers) turadi — dasturning
+    yangi versiyasi ochilganda qayta yuklab olish kerak bo'lmaydi. `playwright
+    install` bor narsani qayta yuklamaydi, shuning uchun har safar chaqirish arzon.
+    """
     print()
-    print("Birinchi ishga tushirish: rasm chizish uchun brauzer yuklab olinmoqda (~150 MB).")
-    print("Bu bir martalik jarayon, bir necha daqiqa sabr qiling...")
+    print("Rasm chizish brauzeri tekshirilmoqda...")
+    print("(birinchi safar ~150 MB yuklab olinadi — bir martalik jarayon)")
     try:
-        from playwright.__main__ import main as pw_main
+        import image_maker
 
-        old_argv = sys.argv
-        sys.argv = ["playwright", "install", "chromium"]
-        try:
-            pw_main()
-        except SystemExit:
-            pass
-        finally:
-            sys.argv = old_argv
+        image_maker.install_chromium()
         print("Brauzer tayyor.")
     except Exception as exc:  # noqa: BLE001
         print(f"Brauzer o'rnatilmadi ({exc}).")

@@ -12,7 +12,15 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 # Panel sarlavhasida ko'rinadi — foydalanuvchi qaysi versiya ishlayotganini bilishi uchun
-APP_VERSION = "1.3"
+APP_VERSION = "1.4"
+
+# Rasm chizish brauzeri dastur papkasidan TASHQARIDA, doimiy joyda tursin:
+# yangi versiya yuklab olinganda qayta o'rnatish kerak bo'lmaydi.
+# Bu qator playwright ishlatilishidan OLDIN bajarilishi shart.
+if not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+    _browsers_dir = Path.home() / ".smm-agent" / "browsers"
+    _browsers_dir.mkdir(parents=True, exist_ok=True)
+    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(_browsers_dir)
 
 # PyInstaller bilan yig'ilgan .exe ichida ishlaganda:
 #   - baza, media, kalitlar .exe yonidagi papkada turadi (BASE_DIR)
