@@ -12,7 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 # Panel sarlavhasida ko'rinadi — foydalanuvchi qaysi versiya ishlayotganini bilishi uchun
-APP_VERSION = "2.2"
+APP_VERSION = "2.3"
 
 # Rasm chizish brauzeri dastur papkasidan TASHQARIDA, doimiy joyda tursin:
 # yangi versiya yuklab olinganda qayta o'rnatish kerak bo'lmaydi.

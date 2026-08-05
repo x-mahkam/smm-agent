@@ -380,7 +380,7 @@ function renderDetail(p) {
       : p.needs_media ? `<div class="note">Rasm hali tayyor emas.
           ${p.kind==="reel"||p.kind==="short"
             ? "Video faylni <span class='mono'>media/</span> papkasiga qo'yib, terminalda <span class='mono'>python main.py attach "+p.id+" media/fayl.mp4</span> bajaring."
-            : "<button class='b ghost' style='margin-top:8px' onclick='renderImage("+p.id+")'>"
+            : "<button class='b ghost' style='margin-top:8px' onclick='renderImageBtn(this,"+p.id+")'>"
               + (p.kind==="appshot" ? "📸 Ilovadan skrinshot olish" : "Rasmni chizish") + "</button>"}
         </div>` : ""}
 
@@ -432,6 +432,26 @@ async function guard(fn) {
 const save        = id => guard(() => api(`/api/posts/${id}`, "PATCH", fields()));
 const reject      = id => guard(() => api(`/api/posts/${id}/reject`, "POST"));
 const renderImage = id => guard(() => api(`/api/posts/${id}/render`, "POST"));
+
+async function renderImageBtn(btn, id) {
+  if (busy) return;
+  busy = true;
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = old.includes("skrinshot")
+    ? "⏳ Ilovaga kirib surat olinyapti (1-2 daqiqa)..."
+    : "⏳ Rasm chizilyapti (30-60 soniya)...";
+  try {
+    await api(`/api/posts/${id}/render`, "POST");
+    await load();
+  } catch (e) {
+    alert("Xato: " + e.message);
+    btn.disabled = false;
+    btn.textContent = old;
+  } finally {
+    busy = false;
+  }
+}
 
 const approve = id => guard(async () => {
   await api(`/api/posts/${id}`, "PATCH", fields());
