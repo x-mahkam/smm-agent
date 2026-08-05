@@ -78,11 +78,9 @@ def capture_many(screens: list[str]) -> list[tuple[str, str]]:
             _dismiss_overlays(page)
 
             for screen in screens:
-                nav = SCREENS.get(screen, SCREENS["bosh"])["nav"]
-                if nav:
-                    page.click(nav)
-                else:
-                    page.click("#tour-nav-bosh")
+                nav = SCREENS.get(screen, SCREENS["bosh"])["nav"] or "#tour-nav-bosh"
+                if not _click_nav(page, nav):
+                    _explain_missing_nav(page, screen)
                 page.wait_for_timeout(settle_ms)
                 _dismiss_overlays(page)
                 out = config.MEDIA_DIR / f"appshot-{screen}-{uuid.uuid4().hex[:8]}.png"
@@ -153,6 +151,48 @@ def _login(page) -> None:
         "Login o'tmadi. O'sha paytda ekranda: «" + snippet + "». "
         "Ekran rasmi: brauzerda http://127.0.0.1:8000/media/appshot-xato.png deb oching "
         "va shu rasmni yuboring"
+    )
+
+
+def _click_nav(page, selector: str) -> bool:
+    """Pastki menyu tugmasini JS orqali bosadi (sig'magan/yopilgan bo'lsa ham).
+
+    Tugma darrov chiqmasa 15 soniyagacha kutadi, orada ustki oynalarni yopadi.
+    """
+    for _ in range(15):
+        clicked = page.evaluate(
+            "(s) => { const el = document.querySelector(s); if (el) { el.click(); return true; } return false; }",
+            selector,
+        )
+        if clicked:
+            return True
+        _dismiss_overlays(page)
+        page.wait_for_timeout(1_000)
+    return False
+
+
+def _explain_missing_nav(page, screen: str) -> None:
+    """Tugma topilmasa — sababi ko'rinadigan aniq xato."""
+    import contextlib
+
+    ids = []
+    with contextlib.suppress(Exception):
+        ids = page.evaluate(
+            "() => [...document.querySelectorAll('[id^=tour-nav-]')].map(e => e.id.replace('tour-nav-',''))"
+        )
+    with contextlib.suppress(Exception):
+        page.screenshot(path=str(config.MEDIA_DIR / "appshot-xato.png"))
+
+    label = SCREENS.get(screen, {}).get("label", screen)
+    if "vazifa" in ids or "bilim" in ids:
+        raise RuntimeError(
+            f"'{label}' bo'limi topilmadi — kiritilgan demo akkaunt BOLA (kid) akkaunti "
+            "ko'rinadi (bola menyusida Hisobot/Qarz bo'lmaydi). Sozlamalarga kattalar "
+            "akkauntining telefon raqamini kiriting"
+        )
+    raise RuntimeError(
+        f"'{label}' bo'limi menyudan topilmadi. Menyuda borlari: {', '.join(ids) or 'hech narsa'}. "
+        "Ekran rasmi: http://127.0.0.1:8000/media/appshot-xato.png"
     )
 
 
