@@ -589,6 +589,9 @@ const SFIELD = {
   TELEGRAM_CHANNEL_ID:{ label:"Kanal", hint:"@kanalnomi yoki -100..." },
   ADMIN_CHAT_ID:      { label:"Sizning chat id'ingiz", hint:"@userinfobot ga yozib bilib oling" },
   TELEGRAM_GROUP_ID:  { label:"Guruh id (ixtiyoriy)", hint:"AI guruhdagi savollarga javob beradi" },
+  TELEGRAM_CROSSPOST_GROUP: { label:"Kanal postini guruhga ham tashlash", select:[
+                          ["true","Ha — kanalga chiqqan post guruhga ham tushadi"],
+                          ["false","Yo'q — faqat kanalga"]] },
   IG_USER_ID:         { label:"Instagram user id" },
   IG_ACCESS_TOKEN:    { label:"Access token", secret:true, hint:"Meta developer app orqali, long-lived token" },
   MEDIA_BASE_URL:     { label:"Media papkaning internet manzili", hint:"Instagram rasmni faqat ochiq URL orqali oladi" },
@@ -649,7 +652,7 @@ function renderSettings() {
     <div class="scard" id="card-tg">
       <h3>✈️ Telegram ${pill(setup.telegram)}</h3>
       <div class="desc">Kanalga post joylash va sizga tasdiq xabarlarini yuborish uchun.</div>
-      ${sInput("TELEGRAM_BOT_TOKEN")}${sInput("TELEGRAM_CHANNEL_ID")}${sInput("ADMIN_CHAT_ID")}${sInput("TELEGRAM_GROUP_ID")}
+      ${sInput("TELEGRAM_BOT_TOKEN")}${sInput("TELEGRAM_CHANNEL_ID")}${sInput("ADMIN_CHAT_ID")}${sInput("TELEGRAM_GROUP_ID")}${sInput("TELEGRAM_CROSSPOST_GROUP")}
       <div class="actions">
         <button class="b ok" onclick="saveCard('card-tg')">Saqlash</button>
         <button class="b ghost" onclick="testCard('card-tg','telegram')">Tekshirish</button>

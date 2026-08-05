@@ -12,7 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 # Panel sarlavhasida ko'rinadi — foydalanuvchi qaysi versiya ishlayotganini bilishi uchun
-APP_VERSION = "1.5"
+APP_VERSION = "1.6"
 
 # Rasm chizish brauzeri dastur papkasidan TASHQARIDA, doimiy joyda tursin:
 # yangi versiya yuklab olinganda qayta o'rnatish kerak bo'lmaydi.
@@ -35,11 +35,39 @@ else:
 
 load_dotenv(BASE_DIR / ".env")
 
-DATA_DIR = BASE_DIR / "data"
-MEDIA_DIR = BASE_DIR / "media"
+# .exe rejimida ma'lumotlar (baza, kalitlar, media) foydalanuvchining doimiy
+# papkasida turadi — yangi versiya yuklab olinganda hech narsa yo'qolmaydi
+# va data papkasini qo'lda ko'chirish kerak emas.
+if FROZEN:
+    _APP_HOME = Path.home() / ".smm-agent"
+    DATA_DIR = _APP_HOME / "data"
+    MEDIA_DIR = _APP_HOME / "media"
+else:
+    DATA_DIR = BASE_DIR / "data"
+    MEDIA_DIR = BASE_DIR / "media"
 TEMPLATE_DIR = RESOURCE_DIR / "templates"
+
+
+def _migrate_old_data() -> None:
+    """Eski versiyalarda ma'lumotlar .exe yonida turardi — bir marta ko'chirib olamiz."""
+    import shutil
+
+    old_data = BASE_DIR / "data"
+    if (old_data / "smm.db").exists() and not (DATA_DIR / "smm.db").exists():
+        shutil.copytree(old_data, DATA_DIR, dirs_exist_ok=True)
+        old_media = BASE_DIR / "media"
+        if old_media.exists():
+            shutil.copytree(old_media, MEDIA_DIR, dirs_exist_ok=True)
+    old_secret = BASE_DIR / "client_secret.json"
+    if old_secret.exists() and not (DATA_DIR / "client_secret.json").exists():
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        shutil.copy(old_secret, DATA_DIR / "client_secret.json")
+
+
+if FROZEN:
+    _migrate_old_data()
 for _d in (DATA_DIR, MEDIA_DIR):
-    _d.mkdir(exist_ok=True)
+    _d.mkdir(parents=True, exist_ok=True)
 
 DB_PATH = DATA_DIR / "smm.db"
 YOUTUBE_TOKEN_FILE = DATA_DIR / "youtube_token.json"
@@ -63,6 +91,8 @@ DEFAULTS = {
     "TELEGRAM_BOT_TOKEN": None,
     "TELEGRAM_CHANNEL_ID": None,   # @kanal yoki -100...
     "TELEGRAM_GROUP_ID": None,     # ixtiyoriy
+    # true bo'lsa kanalga chiqqan post guruhga ham tashlanadi
+    "TELEGRAM_CROSSPOST_GROUP": "true",
     "ADMIN_CHAT_ID": None,         # sizning shaxsiy chat id'ingiz
     # --- Instagram (Meta Graph API) ---
     "IG_USER_ID": None,
@@ -114,7 +144,8 @@ def __getattr__(name: str):
     """config.TELEGRAM_BOT_TOKEN kabi murojaatlar har safar yangi qiymat qaytaradi,
     shuning uchun panelda saqlangan kalit qayta ishga tushirishsiz darhol ishlaydi."""
     if name == "YOUTUBE_CLIENT_SECRETS":
-        return BASE_DIR / (get("YOUTUBE_CLIENT_SECRETS") or "client_secret.json")
+        # data/ ichida turadi — yangilanishda yo'qolmasligi uchun
+        return DATA_DIR / (get("YOUTUBE_CLIENT_SECRETS") or "client_secret.json")
     if name == "DRY_RUN":
         return (get("DRY_RUN") or "").strip().lower() == "true"
     if name == "APPROVAL_LEAD_MINUTES":
